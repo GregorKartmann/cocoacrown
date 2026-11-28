@@ -216,8 +216,14 @@ function AchievementsTab() {
   const s = store.state;
   const total = ACHIEVEMENTS.length;
   const claimed = ACHIEVEMENTS.filter((a) => isClaimed(s, a.id)).length;
+  const ready = claimableAchievements(s).length;
   return (
     <>
+      {ready >= 2 && (
+        <button className="btn gold block ach-all" onClick={() => store.claimAllAchievements()} data-testid="claim-all-achievements">
+          Alle abholen ({ready})
+        </button>
+      )}
       <div className="ach-summary">
         <b>{claimed}</b> von {total} Erfolgen abgeholt
         <span className="ach-medals">

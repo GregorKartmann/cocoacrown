@@ -18,7 +18,8 @@ import {
 import { analyzeFlow, crownsMissingFor, floorStatsAt, floorUnlockCost, managerHireCost } from '../src/sim/formulas';
 import { createGame } from '../src/sim/init';
 import { RESEARCH, type ResearchId } from '../src/config/research';
-import { nextRank, startResearch, whyNot } from '../src/sim/research';
+import { masterRank, nextRank, startMaster, startResearch, whyNot, whyNotMaster } from '../src/sim/research';
+import { MASTER } from '../src/config/master';
 import { step } from '../src/sim/sim';
 import { acceptContract, closeContract, deliverableUnits, refreshBoard } from '../src/sim/contracts';
 import type { GameState, StationId } from '../src/sim/types';
@@ -139,6 +140,11 @@ export function runBot(opts: BotOptions): BotResult {
         }
       }
       if (pick && startResearch(s, pick)) mark(`research:${pick}`, t);
+      // Meisterbuch: the lowest Meisterrezept that is affordable
+      else if (!pick && s.research.masterOpen) {
+        const m = [...MASTER].sort((a, b) => masterRank(s, a.id) - masterRank(s, b.id)).find((x) => whyNotMaster(s, x.id) === null);
+        if (m && startMaster(s, m.id)) mark(`master:${m.id}`, t);
+      }
     }
 
     // Quests

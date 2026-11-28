@@ -1,6 +1,8 @@
 import { BALANCE } from '../config/balance';
 import type { ResearchId } from '../config/research';
-import { startResearch } from '../sim/research';
+import type { MasterId } from '../config/master';
+import type { StarBonusId } from '../config/filialen';
+import { startMaster, startResearch } from '../sim/research';
 import type { DailyMetric, GoalReward } from '../config/goals';
 import { ACHIEVEMENTS } from '../config/goals';
 import * as G from '../sim/goals';
@@ -30,12 +32,13 @@ export type UiEvent =
   | { type: 'skill'; managerId: string; station: StationId }
   | { type: 'tap'; station: StationId; result: A.TapResult }
   | { type: 'brandSold'; crowns: number }
-  | { type: 'researchDone'; id: ResearchId; rank: number }
-  | { type: 'researchStarted'; id: ResearchId }
+  | { type: 'researchDone'; id: ResearchId | MasterId; rank: number }
+  | { type: 'researchStarted'; id: ResearchId | MasterId }
   | { type: 'achievement'; id: string }
   | { type: 'dailyGoal'; id: string }
   | { type: 'dailyDay'; streak: number; rewards: GoalReward[] }
   | { type: 'claimed'; reward: GoalReward }
+  | { type: 'claimedAll'; count: number; text: string }
   | { type: 'newDay' }
   | { type: 'winterBatch'; floor: number; stars: number }
   | { type: 'winterTap'; floor: number; result: W.WinterTap }
@@ -52,6 +55,8 @@ export type UiEvent =
   | { type: 'contractFailed'; customer: CustomerId }
   | { type: 'contractClosed'; payout: C.ContractPayout | null }
   | { type: 'treasuryBought'; id: TreasuryId; rank: number }
+  | { type: 'filialeOpened'; stars: number; count: number }
+  | { type: 'starBought'; id: StarBonusId; rank: number }
   | { type: 'fail'; station?: StationId };
 
 /** Rolling window of real sales for the "€/s" display. */
@@ -439,6 +444,27 @@ export class GameStore {
     return !!r;
   }
 
+  /** Collects every reached achievement at once; returns how many. */
+  claimAllAchievements(): number {
+    const list = G.claimableAchievements(this.state);
+    const sum = { recipePoints: 0, managerHireCredit: 0, goldenBean: 0 };
+    for (const a of list) {
+      const r = G.claimAchievement(this.state, a.id);
+      if (r) sum[r.kind] += r.amount;
+    }
+    if (list.length) {
+      const parts = [
+        sum.recipePoints && `${sum.recipePoints} Rezeptpunkte`,
+        sum.goldenBean && `${sum.goldenBean} ${sum.goldenBean === 1 ? 'Goldene Bohne' : 'Goldene Bohnen'}`,
+        sum.managerHireCredit && `${sum.managerHireCredit}× Manager kostenlos`,
+      ].filter(Boolean);
+      this.emit({ type: 'claimedAll', count: list.length, text: parts.join(' · ') });
+      this.persist(false);
+    }
+    this.notify(true);
+    return list.length;
+  }
+
   claimDaily(index: number): boolean {
     const r = G.claimDaily(this.state, index);
     if (r) {
@@ -469,6 +495,40 @@ export class GameStore {
   /** Starts the next rank of a research node (costs Rezeptpunkte). */
   research(id: ResearchId): boolean {
     const ok = startResearch(this.state, id);
+    if (ok) {
+      this.emit({ type: 'researchStarted', id });
+      this.persist(false);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
+  /** Moves the manufactory to the next city (see actions.openFiliale). */
+  openFiliale(): number {
+    const before = this.state.filialen.count;
+    const stars = A.openFiliale(this.state);
+    if (this.state.filialen.count > before) {
+      this.income.reset();
+      this.emit({ type: 'filialeOpened', stars, count: this.state.filialen.count });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return stars;
+  }
+
+  buyStarBonus(id: StarBonusId): boolean {
+    const ok = A.buyStarBonus(this.state, id);
+    if (ok) {
+      this.emit({ type: 'starBought', id, rank: this.state.filialen.ranks[id] ?? 0 });
+      this.persist(false);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
+  /** Starts the next rank of a Meisterrezept. */
+  startMaster(id: MasterId): boolean {
+    const ok = startMaster(this.state, id);
     if (ok) {
       this.emit({ type: 'researchStarted', id });
       this.persist(false);

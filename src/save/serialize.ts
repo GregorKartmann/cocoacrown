@@ -1,7 +1,9 @@
 import { BALANCE } from '../config/balance';
-import { deser, ser } from '../core/num';
-import { SAVE_VERSION, defaultRecords, defaultSettings } from '../sim/init';
-import type { BuyMode, ContractOffer, ContractsState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, StationId, VanPhase, WinterState } from '../sim/types';
+import { D, deser, ser } from '../core/num';
+import { SAVE_VERSION, defaultFilialen, defaultRecords, defaultSettings } from '../sim/init';
+import { MASTER_IDS, type MasterId } from '../config/master';
+import { STAR_BONUSES } from '../config/filialen';
+import type { BuyMode, ContractOffer, ContractsState, FilialenState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, StationId, VanPhase, WinterState } from '../sim/types';
 import { migrate } from './migrations';
 import { RESEARCH_BY_ID, RESEARCH_IDS, type ResearchId } from '../config/research';
 import { defaultResearch } from '../sim/research';
@@ -63,7 +65,8 @@ export function toPlain(s: GameState): Record<string, unknown> {
         ? { ...offerToPlain(s.contracts.active), progress: ser(s.contracts.active.progress), remaining: s.contracts.active.remaining, status: s.contracts.active.status }
         : null,
     },
-    research: { ...s.research, ranks: { ...s.research.ranks }, active: s.research.active ? { ...s.research.active } : null },
+    research: { ...s.research, ranks: { ...s.research.ranks }, master: { ...s.research.master }, active: s.research.active ? { ...s.research.active } : null },
+    filialen: { ...s.filialen, ranks: { ...s.filialen.ranks }, startEarned: ser(s.filialen.startEarned) },
     goals: { claimed: [...s.goals.claimed] },
     rewards: { ...s.rewards },
     daily: {
@@ -150,6 +153,10 @@ function decodeRecords(v: unknown): Records {
   r.bestContractStreak = Math.round(n(o.bestContractStreak, 0));
   r.customers = Array.isArray(o.customers) ? [...new Set(o.customers.filter((c): c is string => typeof c === 'string' && c in CUSTOMER_BY_ID))] : [];
   r.maxStaffed = Math.round(n(o.maxStaffed, 0, 64));
+  r.maxCrowns = Math.round(n(o.maxCrowns, 0));
+  r.labRanks = Math.round(n(o.labRanks, 0, 1e6));
+  r.labBranches = Math.round(n(o.labBranches, 0, 64));
+  r.treasuryRanks = Math.round(n(o.treasuryRanks, 0, 1e6));
   return r;
 }
 
@@ -320,15 +327,20 @@ export function fromPlain(o: Obj): GameState {
       earned: int(research.earned ?? 0, 'research.earned', 0, Number.MAX_SAFE_INTEGER),
       ranks,
       active:
-        activeRaw && RESEARCH_IDS.includes(activeRaw.id as ResearchId) && ranks[activeRaw.id as ResearchId] < RESEARCH_BY_ID[activeRaw.id as ResearchId].maxRank
+        activeRaw &&
+        ((RESEARCH_IDS.includes(activeRaw.id as ResearchId) && ranks[activeRaw.id as ResearchId] < RESEARCH_BY_ID[activeRaw.id as ResearchId].maxRank) ||
+          MASTER_IDS.includes(activeRaw.id as MasterId))
           ? {
-              id: activeRaw.id as ResearchId,
+              id: activeRaw.id as ResearchId | MasterId,
               remaining: num(activeRaw.remaining, 'research.remaining', 0, 1e7),
               total: num(activeRaw.total, 'research.total', 1, 1e7),
             }
           : null,
       open: typeof research.open === 'boolean' ? research.open : false,
+      master: decodeMaster(research.master),
+      masterOpen: typeof research.masterOpen === 'boolean' ? research.masterOpen : false,
     },
+    filialen: decodeFilialen(o.filialen),
     goals: { claimed: strList(goalsRaw.claimed).filter((id) => ACHIEVEMENT_IDS.has(id)) },
     rewards: {
       freeHires: int(rewardsRaw.freeHires ?? 0, 'rewards.freeHires', 0, 1e6),
@@ -434,6 +446,30 @@ function decodeContracts(v: unknown): ContractsState {
     };
   }
   return c;
+}
+
+function decodeMaster(v: unknown): Record<MasterId, number> {
+  const out = defaultResearch().master;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  const o = v as Obj;
+  for (const id of MASTER_IDS) out[id] = o[id] === undefined ? 0 : int(o[id], `research.master.${id}`, 0, 1e6);
+  return out;
+}
+
+function decodeFilialen(v: unknown): FilialenState {
+  const f = defaultFilialen();
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return f;
+  const o = v as Obj;
+  f.count = int(o.count ?? 0, 'filialen.count', 0, 1e6);
+  f.stars = int(o.stars ?? 0, 'filialen.stars', 0, 1e9);
+  f.earned = Math.max(f.stars, int(o.earned ?? 0, 'filialen.earned', 0, 1e9));
+  const ranks = o.ranks && typeof o.ranks === 'object' && !Array.isArray(o.ranks) ? (o.ranks as Obj) : {};
+  for (const b of STAR_BONUSES) {
+    const r = ranks[b.id];
+    if (r !== undefined) f.ranks[b.id] = int(r, `filialen.${b.id}`, 0, b.costs.length);
+  }
+  f.startEarned = o.startEarned === undefined ? D(0) : dec(o.startEarned, 'filialen.startEarned');
+  return f;
 }
 
 function decodeTreasury(v: unknown): Partial<Record<TreasuryId, number>> {

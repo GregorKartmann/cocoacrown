@@ -1,5 +1,6 @@
 import { BALANCE, type FloorDef, type Milestone, type LogisticsMilestone } from '../config/balance';
-import { D, Decimal } from '../core/num';
+import { D, Decimal, dmax } from '../core/num';
+import { fleetFactor, starFactor, starValue } from '../config/filialen';
 import { R } from './research';
 import type { GameState, Manager, ManagerBonus, StationId } from './types';
 
@@ -183,8 +184,9 @@ export function liftStatsAt(s: GameState, level: number): LiftStats {
   const m = managerOf(s, 'lift');
   const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express');
   const oh = oberhausFactor(s);
-  const capacity = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity')).mul(oh);
-  const permanentCap = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity', true)).mul(oh);
+  const extra = oh * fleetFactor(s) * R.coldChain(s);
+  const capacity = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity')).mul(extra);
+  const permanentCap = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity', true)).mul(extra);
   const floorTime = cfg.floorTravel / speed;
   const dwell = cfg.dwell / speed;
   const unload = cfg.unload / speed;
@@ -230,7 +232,12 @@ export function shipStatsAt(s: GameState, level: number): ShipStats {
   const m = managerOf(s, 'ship');
   const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express');
   const vans = Math.min(cfg.maxVans, ms.vehicles);
-  const capacity = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity')).mul(R.shipCapacity(s)).mul(oberhausFactor(s));
+  const capacity = D(cfg.baseCapacity)
+    .mul(level)
+    .mul(ms.capacity)
+    .mul(managerFactor(m, 'capacity'))
+    .mul(R.shipCapacity(s) * fleetFactor(s) * R.coldChain(s))
+    .mul(oberhausFactor(s));
   const roundTrip = cfg.roundTrip / speed;
   return {
     level,
@@ -239,7 +246,7 @@ export function shipStatsAt(s: GameState, level: number): ShipStats {
     perVan: capacity.div(vans),
     roundTrip,
     dispatchInterval: roundTrip / vans,
-    priceFactor: managerFactor(m, 'price') * crownFactor(s) * R.price(s),
+    priceFactor: managerFactor(m, 'price') * crownFactor(s) * R.price(s) * starFactor(s),
     rate: capacity.div(roundTrip),
     speedFactor: speed,
   };
@@ -322,17 +329,26 @@ export function prestigeUnlocked(s: GameState): boolean {
  * under the old one.
  */
 export function crownsAvailable(s: GameState): number {
-  return Math.max(0, crownsByEarnings(s.stats.totalEarned) - crownsByEarnings(s.prestige.runStartEarned));
+  const base = crownsByEarnings(cityEarned(s, s.stats.totalEarned)) - crownsByEarnings(cityEarned(s, s.prestige.runStartEarned));
+  return Math.max(0, Math.floor(base * (1 + starValue(s, 'kronenpraegung')) + 1e-9));
 }
 
-/** Lifetime earnings at which the next claimable crown appears. */
+/**
+ * Earnings since the current Filiale opened (0.11.0): every city climbs the
+ * crown curve from the start, however much the earlier cities earned.
+ */
+export function cityEarned(s: GameState, lifetime: Decimal): Decimal {
+  return dmax(D(0), lifetime.sub(s.filialen.startEarned));
+}
+
+/** Lifetime earnings at which the next crown step appears. */
 export function nextCrownAt(s: GameState): Decimal {
-  return earningsForCrowns(crownsByEarnings(s.stats.totalEarned) + 1);
+  return earningsForCrowns(crownsByEarnings(cityEarned(s, s.stats.totalEarned)) + 1).add(s.filialen.startEarned);
 }
 
 /** Lifetime earnings at which the current crown step started (for progress bars). */
 export function crownStepStart(s: GameState): Decimal {
-  return earningsForCrowns(crownsByEarnings(s.stats.totalEarned));
+  return earningsForCrowns(crownsByEarnings(cityEarned(s, s.stats.totalEarned))).add(s.filialen.startEarned);
 }
 
 /* ------------------------------------------------------------------------- */

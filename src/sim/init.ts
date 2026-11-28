@@ -5,7 +5,7 @@ import { defaultResearch } from './research';
 import { freshWinter } from './winter';
 import { defaultContracts } from './contracts';
 import { randomSeed } from './rng';
-import type { FloorState, GameState, LiftState, PrestigeState, Records, Settings, ShipState } from './types';
+import type { FilialenState, FloorState, GameState, LiftState, PrestigeState, Records, Settings, ShipState } from './types';
 
 /**
  * v2: prestige ("Marke verkaufen"), manager home stations, smooth tap time.
@@ -15,8 +15,9 @@ import type { FloorState, GameState, LiftState, PrestigeState, Records, Settings
  * v6: Lieferverträge (contracts), Kronen-Schatzkammer (prestige.spent/treasury).
  * v7: Etagen 9 und 10 (Skulpturen-Atelier, Schokoladen-Galerie).
  * v8: Meilensteine (stats.records for the Platin/Diamant achievements).
+ * v9: Filialen, Meisterrezepte (research.master), more records.
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export function defaultSettings(): Settings {
   return { notation: 'short', sound: true, music: true, haptics: true, buyMode: 1, winterDecor: true };
@@ -79,7 +80,15 @@ export function defaultRecords(): Records {
     bestContractStreak: 0,
     customers: [],
     maxStaffed: 0,
+    maxCrowns: 0,
+    labRanks: 0,
+    labBranches: 0,
+    treasuryRanks: 0,
   };
+}
+
+export function defaultFilialen(): FilialenState {
+  return { count: 0, stars: 0, earned: 0, ranks: {}, startEarned: D(0) };
 }
 
 export function defaultPrestige(): PrestigeState {
@@ -119,6 +128,7 @@ export function createGame(now = Date.now(), seed = randomSeed(), settings: Sett
     quest: { index: 0 },
     prestige: defaultPrestige(),
     research: defaultResearch(),
+    filialen: defaultFilialen(),
     goals: { claimed: [] },
     rewards: { freeHires: 0, goldenBeans: 0 },
     daily: defaultDaily(),

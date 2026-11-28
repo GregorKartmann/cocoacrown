@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type FloorDef } from '../src/config/balance';
 import { TREASURY } from '../src/config/treasury';
-import { sellBrand } from '../src/sim/actions';
+import { buyStarBonus, filialeReady, openFiliale, sellBrand } from '../src/sim/actions';
+import { STAR_BONUSES, cityFor, starCost, type StarBonusId } from '../src/config/filialen';
 import { analyzeFlow, crownFactorFor, crownsAvailable, prestigeUnlocked } from '../src/sim/formulas';
 import { createGame } from '../src/sim/init';
 import { buyTreasury, treasuryCost } from '../src/sim/treasury';
@@ -21,6 +22,7 @@ import { ACHIEVEMENTS } from '../src/config/goals';
 const ENV = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const HOURS = Number(ENV.CAMPAIGN_HOURS ?? 30);
 const RULE = ENV.SELL_RULE ?? 'ratio';
+const FIL = ENV.FILIALEN !== '0';
 // quick tuning: override balance values, e.g. TUNE='prestige.tailRoot=6,floors.8.unlockCost=1e16'
 for (const kv of (ENV.TUNE ?? '').split(',').filter(Boolean)) {
   const [path, v] = kv.split('=');
@@ -41,6 +43,17 @@ function spendTreasury(s: GameState) {
   }
 }
 
+function spendStars(s: GameState) {
+  for (let guard = 0; guard < 100; guard++) {
+    let best: { id: StarBonusId; cost: number } | null = null;
+    for (const b of STAR_BONUSES) {
+      const c = starCost(s, b.id);
+      if (c !== null && c <= s.filialen.stars && (!best || c < best.cost)) best = { id: b.id, cost: c };
+    }
+    if (!best || !buyStarBonus(s, best.id)) return;
+  }
+}
+
 function gatedNeed(s: GameState): number {
   const i = s.floors.findIndex((f) => !f.unlocked);
   if (i < 0) return 0;
@@ -53,9 +66,12 @@ export function longCampaign(attentive: boolean, hours: number) {
   let total = 0;
   const first: Record<string, number> = {};
   const reachedAt: Record<string, number> = {};
+  const cityF10: number[] = [];
+  const openings: string[] = [];
   const runs: { min: number; floors: number; gained: number; crowns: number; bottleneck: string; flow: string; levels: string }[] = [];
-  while (total < hours * 3600 && runs.length < 80) {
+  while (total < hours * 3600 && runs.length < 200) {
     let f5: number | null = null;
+    let f10: number | null = null;
     let bestRate = 0;
     let bestAt = 0;
     const res = runBot({
@@ -70,6 +86,12 @@ export function longCampaign(attentive: boolean, hours: number) {
           if (f.unlocked && first[k] === undefined) first[k] = total + t;
         });
         if (f5 === null && st.floors[4].unlocked) f5 = t;
+        if (f10 === null && st.floors[9].unlocked) {
+          f10 = t;
+          cityF10.push(total + t);
+        }
+        // with the 10th floor standing, move on to the next city after ten more minutes
+        if (FIL && f10 !== null && t >= f10 + 600) return true;
         if (f5 === null || !prestigeUnlocked(st)) return false;
         const now = st.prestige.crowns;
         const gain = crownsAvailable(st);
@@ -105,7 +127,13 @@ export function longCampaign(attentive: boolean, hours: number) {
     const flow = `P ${fl.production.toExponential(1)} L ${fl.lift.toExponential(1)} V ${fl.ship.toExponential(1)}`;
     const floors = s.floors.filter((f) => f.unlocked).length;
     const levels = s.floors.filter((f) => f.unlocked).map((f) => f.level).join('/') + ` A${s.lift.level} V${s.ship.level}`;
-    const gained = prestigeUnlocked(s) ? sellBrand(s) : 0;
+    let gained = 0;
+    if (FIL && filialeReady(s)) {
+      const crowns = s.prestige.crowns + crownsAvailable(s);
+      const stars = openFiliale(s);
+      openings.push(`${(total / 3600).toFixed(1)} h: ${cityFor(s.filialen.count).name} (+${stars} Sterne aus ${crowns} Kronen)`);
+      spendStars(s);
+    } else gained = prestigeUnlocked(s) ? sellBrand(s) : 0;
     spendTreasury(s);
     for (const a of ACHIEVEMENTS) if (reachedAt[a.id] === undefined && a.value(s) >= a.target) reachedAt[a.id] = total;
     runs.push({ min: runSec / 60, floors, gained, crowns: s.prestige.crowns, bottleneck: fl.bottleneck, flow: `${flow} Σ${s.stats.totalEarned.toExponential(1)} @${(total / 3600).toFixed(1)}h`, levels });
@@ -113,7 +141,8 @@ export function longCampaign(attentive: boolean, hours: number) {
   const st = s.stats;
   const stats = `Chargen ${st.batches}, Aufzugfahrten ${st.liftTrips}, Lieferfahrten ${st.vanTrips}, Fähigkeiten ${st.skillsUsed}, Bohnen ${st.goldenCaught}, Manager ${st.managersHired}, Verträge ${s.contracts.delivered}/${s.contracts.failed} (Ruf ${s.contracts.ruf}), Labor ${Object.values(s.research.ranks).reduce((x, y) => x + y, 0)}, bestes Etage-5-Tempo ${s.prestige.bestFloor5?.toFixed(0)} s, Umsatz ${st.totalEarned.toExponential(1)}`;
   const ach = ACHIEVEMENTS.map((a) => `${a.id} ${reachedAt[a.id] === undefined ? '–' : (reachedAt[a.id] / 3600).toFixed(1) + 'h'}`).join(' · ');
-  return { runs, first, total, stats: `${stats}\n  Erfolge: ${ach}\n  Rekorde: ${JSON.stringify(s.stats.records)}` };
+  const fil = `Etage 10 je Stadt: ${cityF10.map((x) => (x / 3600).toFixed(1) + ' h').join(', ')}\n  Filialen: ${openings.join(' · ') || '–'}\n  Sterne ${s.filialen.earned}, Boni ${JSON.stringify(s.filialen.ranks)}, Meisterrezepte ${JSON.stringify(s.research.master)}`;
+  return { runs, first, total, stats: `${stats}\n  ${fil}\n  Erfolge: ${ach}\n  Rekorde: ${JSON.stringify(s.stats.records)}` };
 }
 
 describe.skipIf(!ENV.LONG_CAMPAIGN)('Langzeit-Kampagne', () => {

@@ -4,6 +4,8 @@ import type { Notation } from '../core/format';
 import type { CustomerId } from '../config/contracts';
 import type { GoalReward } from '../config/goals';
 import type { TreasuryId } from '../config/treasury';
+import type { StarBonusId } from '../config/filialen';
+import type { MasterId } from '../config/master';
 
 export type FloorStationId = 'f0' | 'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9';
 export type StationId = FloorStationId | 'lift' | 'ship';
@@ -145,6 +147,11 @@ export interface Records {
   customers: string[];
   /** Most stations run by a manager at the same time. */
   maxStaffed: number;
+  /** Values that a new Filiale resets, kept for the achievements (0.11.0). */
+  maxCrowns: number;
+  labRanks: number;
+  labBranches: number;
+  treasuryRanks: number;
 }
 
 export interface PrestigeState {
@@ -205,9 +212,26 @@ export interface ResearchState {
   earned: number;
   ranks: Record<ResearchId, number>;
   /** The one research in progress (seconds left of its total). */
-  active: { id: ResearchId; remaining: number; total: number } | null;
+  active: { id: ResearchId | MasterId; remaining: number; total: number } | null;
   /** The lab opened (3rd floor built once); stays open after a brand sale. */
   open: boolean;
+  /** Meisterrezepte (0.11.0): ranks without a top, kept through everything. */
+  master: Record<MasterId, number>;
+  /** The Meisterbuch opened (whole lab researched once); stays open. */
+  masterOpen: boolean;
+}
+
+/** Filialen (0.11.0): the second prestige layer. */
+export interface FilialenState {
+  /** Filialen opened so far (0 = still in the Stammhaus). */
+  count: number;
+  /** Unspent Filialsterne. */
+  stars: number;
+  /** Stars ever earned (each adds income). */
+  earned: number;
+  ranks: Partial<Record<StarBonusId, number>>;
+  /** Lifetime earnings when the current city opened (crowns count from here). */
+  startEarned: Decimal;
 }
 
 export interface DailyGoalState {
@@ -289,6 +313,7 @@ export interface GameState {
   quest: { index: number };
   prestige: PrestigeState;
   research: ResearchState;
+  filialen: FilialenState;
   /** Achievements whose reward was claimed. */
   goals: { claimed: string[] };
   /** Rewards waiting to be used: free manager hires and redeemable golden beans. */
@@ -303,7 +328,7 @@ export interface GameState {
 export type SimEvent =
   | { type: 'batch'; floor: number; value: Decimal }
   | { type: 'brandSold'; crowns: number }
-  | { type: 'researchDone'; id: ResearchId; rank: number }
+  | { type: 'researchDone'; id: ResearchId | MasterId; rank: number }
   | { type: 'contractDelivered'; customer: CustomerId }
   | { type: 'contractFailed'; customer: CustomerId }
   | { type: 'liftLoad'; floor: number; value: Decimal }
@@ -331,5 +356,5 @@ export interface OfflineAccumulator {
   liftBlockedSeconds: number;
   liftIdleSeconds: number;
   vansIdleSeconds: number;
-  researchDone: ResearchId[];
+  researchDone: (ResearchId | MasterId)[];
 }

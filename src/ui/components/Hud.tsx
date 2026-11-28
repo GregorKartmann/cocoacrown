@@ -4,7 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { formatDuration, formatMoney, formatNumber, formatRate } from '../../core/format';
 import { currentQuest } from '../../sim/actions';
 import { crownsAvailable, prestigeUnlocked } from '../../sim/formulas';
-import { RESEARCH, RESEARCH_BY_ID, type ResearchId } from '../../config/research';
+import { RESEARCH, RESEARCH_BY_ID } from '../../config/research';
+import { labName } from '../../config/master';
 import { R, whyNot } from '../../sim/research';
 import { DAILY_BY_ID, DAILY_REWARD, GOAL_ICON } from '../../config/goals';
 import { artUrl } from '../../render/assets';
@@ -322,7 +323,7 @@ export function OfflineDialog({ onCollect }: { onCollect: () => void }) {
           <IconCoin size={38} /> {formatMoney(r.earned, n)}
         </div>
         <p>Produzierte Ware im Wert von {formatMoney(r.produced, n)}.</p>
-        {r.researchDone.length > 0 && <p>Im Rezeptlabor fertig geworden: {r.researchDone.map((id) => RESEARCH_BY_ID[id as ResearchId]?.name ?? id).join(', ')}.</p>}
+        {r.researchDone.length > 0 && <p>Im Rezeptlabor fertig geworden: {r.researchDone.map((id) => labName(id, RESEARCH_BY_ID)).join(', ')}.</p>}
         {worstFloor.v > 0.25 && (
           <p>
             Engpass: {stageName}. Etage {worstFloor.i + 1} war {Math.round(worstFloor.v * 100)} % der Zeit voll – hier lohnt sich jetzt ein Upgrade.

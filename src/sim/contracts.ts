@@ -7,6 +7,7 @@
 import { CONTRACTS, CUSTOMERS, CUSTOMER_BY_ID, type CustomerDef } from '../config/contracts';
 import { D, Decimal } from '../core/num';
 import { analyzeFlow, floorStatsAt } from './formulas';
+import { R } from './research';
 import { grantReward } from './goals';
 import { nextRandom } from './rng';
 import type { ActiveContract, ContractOffer, ContractsState, GameState, SimContext } from './types';
@@ -114,7 +115,7 @@ function writeOffer(s: GameState, taken: Set<string>): ContractOffer | null {
     target = nice(income.mul(seconds * demand));
   }
   if (target.lte(0)) return null;
-  const pay = nice(income.mul(seconds * c.pay)).max(D(50));
+  const pay = nice(income.mul(seconds * c.pay * R.contractPay(s))).max(D(50));
   const bonus = c.bonus && nextRandom(s) < c.bonus.chance ? { ...c.bonus.reward } : null;
   return { id: s.contracts.nextId++, customer: c.id, kind: c.kind, floor, target, seconds, pay, ruf: c.rufGain, bonus };
 }

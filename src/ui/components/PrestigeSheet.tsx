@@ -8,6 +8,9 @@ import { useGameVersion, useStore } from '../useGame';
 import { IconCrown, IconLock } from '../icons';
 import { Sheet } from './Hud';
 import { TreasuryPanel } from './TreasuryPanel';
+import { FilialenPanel, StarIcon } from './FilialenPanel';
+import { STAR_BONUSES, starCost } from '../../config/filialen';
+import { filialeReady } from '../../sim/actions';
 import { TREASURY } from '../../config/treasury';
 import { crownsFree, treasuryCost } from '../../sim/treasury';
 import type { FloorDef } from '../../config/balance';
@@ -32,14 +35,17 @@ function nextCrownProgress(s: GameState): number {
   return Math.max(0, Math.min(1, s.stats.totalEarned.sub(from).div(span).toNumber()));
 }
 
-export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initial?: 'sale' | 'treasury' }) {
+export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initial?: 'sale' | 'treasury' | 'filialen' }) {
   useGameVersion();
   const store = useStore();
   const s = store.state;
   const n = s.settings.notation;
   const [confirm, setConfirm] = useState(false);
   const hasTreasury = s.prestige.crowns > 0;
-  const [tab, setTab] = useState<'sale' | 'treasury'>(initial === 'treasury' && hasTreasury ? 'treasury' : 'sale');
+  const hasFilialen = s.filialen.count > 0 || filialeReady(s) || s.stats.maxFloors >= 10;
+  const [tab, setTab] = useState<'sale' | 'treasury' | 'filialen'>(
+    initial === 'treasury' && hasTreasury ? 'treasury' : initial === 'filialen' && hasFilialen ? 'filialen' : 'sale',
+  );
   useEffect(() => {
     if (!confirm) return;
     const t = setTimeout(() => setConfirm(false), 4000);
@@ -53,20 +59,40 @@ export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initi
   const est = floor5Estimate(s, after);
   const managersKept = s.managers.length;
 
-  const tabs = hasTreasury && (
-    <div className="tabs two" role="tablist">
+  const tabs = (hasTreasury || hasFilialen) && (
+    <div className={`tabs ${hasTreasury && hasFilialen ? '' : 'two'}`} role="tablist">
       <button role="tab" aria-selected={tab === 'sale'} className={tab === 'sale' ? 'on' : ''} onClick={() => setTab('sale')} data-testid="ptab-sale">
         Marke verkaufen
       </button>
-      <button role="tab" aria-selected={tab === 'treasury'} className={tab === 'treasury' ? 'on' : ''} onClick={() => setTab('treasury')} data-testid="ptab-treasury">
-        Schatzkammer
-        {TREASURY.some((b) => {
-          const c = treasuryCost(s, b.id);
-          return c !== null && c <= crownsFree(s);
-        }) && <span className="tab-dot">!</span>}
-      </button>
+      {hasTreasury && (
+        <button role="tab" aria-selected={tab === 'treasury'} className={tab === 'treasury' ? 'on' : ''} onClick={() => setTab('treasury')} data-testid="ptab-treasury">
+          Schatzkammer
+          {TREASURY.some((b) => {
+            const c = treasuryCost(s, b.id);
+            return c !== null && c <= crownsFree(s);
+          }) && <span className="tab-dot">!</span>}
+        </button>
+      )}
+      {hasFilialen && (
+        <button role="tab" aria-selected={tab === 'filialen'} className={tab === 'filialen' ? 'on' : ''} onClick={() => setTab('filialen')} data-testid="ptab-filialen">
+          Filialen
+          {(filialeReady(s) ||
+            STAR_BONUSES.some((b) => {
+              const c = starCost(s, b.id);
+              return c !== null && c <= s.filialen.stars;
+            })) && <span className="tab-dot">!</span>}
+        </button>
+      )}
     </div>
   );
+
+  if (tab === 'filialen' && hasFilialen)
+    return (
+      <Sheet title="Filialen" sub="Neue Städte, Filialsterne und dauerhafte Boni" icon={<StarIcon size={40} />} onClose={onClose}>
+        {tabs}
+        <FilialenPanel />
+      </Sheet>
+    );
 
   if (tab === 'treasury')
     return (

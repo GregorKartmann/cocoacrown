@@ -817,7 +817,29 @@ export class RoofView extends Container {
     const sub = label('Schokoladen-Manufaktur', { fontFamily: DISPLAY, fontSize: 11.5, fontWeight: '700', fill: P.ivory, stroke: { color: P.espresso, width: 3.5 } });
     sub.anchor.set(0.5);
     sub.position.set(L.towerW / 2, top + 4);
-    this.addChild(roof, crownIcon, title, sub);
+    this.sub = sub;
+    // the Filiale's crest beside the lettering (0.11.0)
+    for (const side of [-1, 1]) {
+      const c = new Sprite(Texture.EMPTY);
+      c.anchor.set(0.5, 0.5);
+      c.position.set(L.towerW / 2 + side * 163, top - 31);
+      c.visible = false;
+      this.crests.push(c);
+    }
+    this.addChild(roof, crownIcon, title, sub, ...this.crests);
+  }
+
+  private sub: Text;
+  private crests: Sprite[] = [];
+
+  /** Names the city on the roof and hangs its crest beside the lettering. */
+  setCity(city: { name: string; crest: string }, count: number) {
+    this.sub.text = count === 0 ? 'Schokoladen-Manufaktur' : `Filiale ${city.name}`;
+    for (const c of this.crests) {
+      c.texture = tex(city.crest);
+      fit(c, 27, 31);
+      c.visible = count > 0;
+    }
   }
 
   /** Winter: the painted roof with snow (same outline, a little taller). */

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { BRANCHES, LAB_FLOOR, RESEARCH, RESEARCH_BY_ID, type ResearchId } from '../../config/research';
+import { MASTER, isMaster, labName, type MasterId } from '../../config/master';
 import { formatDuration, formatNumber } from '../../core/format';
 import { artUrl } from '../../render/assets';
-import { nextRank, nodeState, rank, whyNot, type NodeState } from '../../sim/research';
+import { masterNext, masterRank, nextRank, nodeState, rank, whyNot, whyNotMaster, type NodeState } from '../../sim/research';
 import { useGameVersion, useStore } from '../useGame';
 import { Sheet } from './Hud';
 
@@ -32,8 +33,9 @@ export function ResearchSheet({ onClose }: { onClose: () => void }) {
   const store = useStore();
   const s = store.state;
   const r = s.research;
-  const firstPick = (): ResearchId => r.active?.id ?? RESEARCH.find((n) => whyNot(s, n.id) === null)?.id ?? RESEARCH[0].id;
+  const firstPick = (): ResearchId => (r.active && !isMaster(r.active.id) ? r.active.id : null) ?? RESEARCH.find((n) => whyNot(s, n.id) === null)?.id ?? RESEARCH[0].id;
   const [sel, setSel] = useState<ResearchId>(firstPick);
+  const [book, setBook] = useState(() => r.masterOpen && (!r.active || isMaster(r.active.id)));
   const node = RESEARCH_BY_ID[sel];
   const cur = rank(s, sel);
   const next = nextRank(s, sel);
@@ -59,7 +61,8 @@ export function ResearchSheet({ onClose }: { onClose: () => void }) {
           {r.active ? (
             <div className="lab-active">
               <span>
-                In Arbeit: <b>{RESEARCH_BY_ID[r.active.id].name}</b> Rang {rank(s, r.active.id) + 1} · noch {formatDuration(Math.ceil(r.active.remaining))}
+                In Arbeit: <b>{labName(r.active.id, RESEARCH_BY_ID)}</b> Rang {(isMaster(r.active.id) ? masterRank(s, r.active.id) : rank(s, r.active.id)) + 1} · noch{' '}
+                {formatDuration(Math.ceil(r.active.remaining))}
               </span>
               <div className="bar">
                 <i style={{ width: `${(1 - r.active.remaining / r.active.total) * 100}%` }} />
@@ -69,6 +72,19 @@ export function ResearchSheet({ onClose }: { onClose: () => void }) {
             <div className="lab-active idle">{r.open ? 'Das Labor ist frei – wähle eine Forschung.' : `Öffnet mit der ${LAB_FLOOR + 1}. Etage.`}</div>
           )}
         </div>
+        {r.masterOpen && (
+          <div className="lab-tabs" role="tablist">
+            <button role="tab" aria-selected={!book} className={!book ? 'on' : ''} onClick={() => setBook(false)} data-testid="lab-tab-tree">
+              Labor
+            </button>
+            <button role="tab" aria-selected={book} className={book ? 'on' : ''} onClick={() => setBook(true)} data-testid="lab-tab-master">
+              Meisterbuch
+            </button>
+          </div>
+        )}
+        {book && r.masterOpen ? (
+          <MasterBook />
+        ) : (
         <div className="tree">
           {BRANCHES.map((b) => (
             <div className="branch" key={b.id} style={{ ['--accent' as string]: b.accent }}>
@@ -101,8 +117,10 @@ export function ResearchSheet({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </div>
+        )}
       </div>
 
+      {!(book && r.masterOpen) && (
       <div className="rdetail" data-testid="research-detail">
         <h3>
           {node.name} <small>Rang {cur}/{node.maxRank}</small>
@@ -126,10 +144,55 @@ export function ResearchSheet({ onClose }: { onClose: () => void }) {
           )}
         </button>
       </div>
+      )}
       <p className="flavor">
         Rezeptpunkte gibt es für jeden Meilenstein (Level 10, 25, 50 …), jede neue Etage und jeden Auftrag – in jedem Durchlauf neu, für den Markenverkauf
         gibt es 3 extra. Es läuft immer eine Forschung gleichzeitig, auch während du nicht spielst.
+        {r.masterOpen ? ' Meisterrezepte haben keinen Höchstrang und bleiben auch beim Umzug in eine neue Filiale erhalten.' : ' Ist alles erforscht, öffnet sich das Meisterbuch.'}
       </p>
     </Sheet>
+  );
+}
+
+/** Meisterbuch: five recipes without a top rank (open once the whole lab is researched). */
+function MasterBook() {
+  const store = useStore();
+  const s = store.state;
+  const r = s.research;
+  const why: Record<string, string> = { busy: 'Labor belegt', points: 'Zu wenig Punkte', closed: 'Gesperrt' };
+  return (
+    <div className="master" data-testid="master-book">
+      <div className="master-hero" style={{ backgroundImage: `url(${artUrl('meisterrezepte/meisterbuch')})` }} />
+      {MASTER.map((m) => {
+        const rk = masterRank(s, m.id);
+        const next = masterNext(s, m.id);
+        const block = whyNotMaster(s, m.id);
+        const running = r.active?.id === m.id ? r.active : null;
+        return (
+          <div className={`master-row ${running ? 'running' : ''}`} key={m.id} data-testid={`master-${m.id}`}>
+            <img className="master-icon" src={artUrl(m.icon)} alt="" draggable={false} />
+            <div className="master-body">
+              <b>
+                {m.name} <small>Rang {rk}</small>
+              </b>
+              <span>{rk > 0 ? m.effect(rk) : m.perRank}</span>
+              <small className="rnext">Nächster Rang: {m.effect(rk + 1)}</small>
+            </div>
+            <button className="btn mint small" disabled={block !== null} onClick={() => store.startMaster(m.id as MasterId)} data-testid={`master-start-${m.id}`}>
+              {running ? (
+                formatDuration(Math.ceil(running.remaining))
+              ) : block && block !== 'points' ? (
+                why[block]
+              ) : (
+                <>
+                  {next.cost} <ResearchToken size={16} />
+                  <span className="sub">{formatDuration(next.duration)}</span>
+                </>
+              )}
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }

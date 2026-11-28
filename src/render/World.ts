@@ -14,6 +14,7 @@ import { P } from './palette';
 import { Landscape, Sky } from './scenery';
 import { Snowfall, WinterDecor } from './winterDecor';
 import { visibleDecor } from '../sim/winter';
+import { cityFor } from '../config/filialen';
 import { ConstructionView, FloorView, GroundView, LiftView, RoofView, Van, vanSlotX, type Fx } from './views';
 
 export interface WorldUi {
@@ -67,6 +68,7 @@ export class World {
   private sky = new Sky();
   private world = new Container();
   private landscape = new Landscape();
+  private cityId = '';
   private tower = new Container();
   private roof!: RoofView;
   private construction!: ConstructionView;
@@ -428,6 +430,13 @@ export class World {
     store.frame();
     const s = store.state;
     const unlocked = s.floors.filter((f) => f.unlocked).length;
+    const city = cityFor(s.filialen.count);
+    if (city.id !== this.cityId) {
+      this.cityId = city.id;
+      this.landscape.skyline = city.skyline;
+      this.roof.setCity(city, s.filialen.count);
+      this.relayout(true);
+    }
     if (unlocked !== this.layout.floors) {
       const grew = unlocked > this.layout.floors;
       this.relayout(true);

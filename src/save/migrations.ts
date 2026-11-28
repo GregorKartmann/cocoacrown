@@ -17,8 +17,12 @@
  *   7 – floors 9 and 10 appended, locked
  *   8 – stats.records (Meilensteine): level records taken from the current
  *       game, everything else starts at zero
+ *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
+ *       (the Meisterbuch opens at once if the lab is complete), records for
+ *       crowns, lab and treasury taken from the current game
  */
 import { BALANCE } from '../config/balance';
+import { RESEARCH } from '../config/research';
 
 export type Migration = (data: Record<string, unknown>) => Record<string, unknown>;
 
@@ -63,6 +67,33 @@ export const MIGRATIONS: Record<number, Migration> = {
     stats.maxFloors = Math.max(1, open.length, reached5 ? 5 : 0);
     // daily state is created on load (time zone of this device)
     return { ...d, stats, goals: { claimed: [] }, rewards: { freeHires: 0, goldenBeans: 0 } };
+  },
+  8: (d) => {
+    const research = (d.research ?? {}) as Record<string, unknown>;
+    const ranks = (research.ranks ?? {}) as Record<string, unknown>;
+    const done = (id: string) => (typeof ranks[id] === 'number' ? (ranks[id] as number) : 0);
+    let labRanks = 0;
+    const branchDone = new Map<string, boolean>();
+    for (const n of RESEARCH) {
+      const r = Math.min(n.maxRank, done(n.id));
+      labRanks += r;
+      branchDone.set(n.branch, (branchDone.get(n.branch) ?? true) && r >= n.maxRank);
+    }
+    const labBranches = [...branchDone.values()].filter(Boolean).length;
+    const prestige = (d.prestige ?? {}) as Record<string, unknown>;
+    const treasury = (prestige.treasury ?? {}) as Record<string, unknown>;
+    const treasuryRanks = Object.values(treasury).reduce<number>((a, v) => a + (typeof v === 'number' ? v : 0), 0);
+    const stats = (d.stats ?? {}) as Record<string, unknown>;
+    const records = (stats.records ?? {}) as Record<string, unknown>;
+    return {
+      ...d,
+      research: { ...research, master: {}, masterOpen: labRanks === RESEARCH.reduce((a, n) => a + n.maxRank, 0) },
+      filialen: { count: 0, stars: 0, earned: 0, ranks: {}, startEarned: '0' },
+      stats: {
+        ...stats,
+        records: { ...records, maxCrowns: typeof prestige.crowns === 'number' ? prestige.crowns : 0, labRanks, labBranches, treasuryRanks },
+      },
+    };
   },
   7: (d) => {
     const floors = Array.isArray(d.floors) ? (d.floors as Record<string, unknown>[]) : [];

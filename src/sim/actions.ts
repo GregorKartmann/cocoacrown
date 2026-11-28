@@ -24,7 +24,10 @@ import {
   crownsMissingFor,
 } from './formulas';
 import { freshFloors, freshLift, freshShip } from './init';
-import { POINTS, R, addResearchPoints, checkLabOpen } from './research';
+import { POINTS, R, addResearchPoints, checkLabOpen, labTotals } from './research';
+import { FILIALE, starCost, starValue, type StarBonusId } from '../config/filialen';
+import { isMaster } from '../config/master';
+import { RESEARCH, RESEARCH_BY_ID } from '../config/research';
 import { updateRecords } from './goals';
 import { scheduleGolden } from './sim';
 import { nextRandom, randomInt, weightedPick } from './rng';
@@ -295,6 +298,97 @@ export function sellBrand(s: GameState): number {
   s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
   applyRunStart(s);
   return gained;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Filialen (0.11.0)                                                          */
+/* ------------------------------------------------------------------------- */
+
+/** A new Filiale can open once the 10th floor stands in the current run. */
+export function filialeReady(s: GameState): boolean {
+  return !!s.floors[FILIALE.unlockFloor]?.unlocked;
+}
+
+/** Stars the opening would give right now (crowns owned plus a last sale). */
+export function starsOnOpening(s: GameState): number {
+  return Math.floor((s.prestige.crowns + crownsAvailable(s)) / FILIALE.crownsPerStar);
+}
+
+/**
+ * Moves the manufactory to the next city: a last brand sale, then money,
+ * floors, crowns, treasury and research (minus the Rezeptarchiv share) start
+ * over. Achievements, records, Meisterrezepte, Ruf and the stars stay.
+ */
+export function openFiliale(s: GameState): number {
+  if (!filialeReady(s)) return 0;
+  if (crownsAvailable(s) >= 1) sellBrand(s);
+  const stars = Math.floor(s.prestige.crowns / FILIALE.crownsPerStar);
+  const r = s.stats.records;
+  r.maxCrowns = Math.max(r.maxCrowns, s.prestige.crowns);
+  const lab = labTotals(s);
+  r.labRanks = Math.max(r.labRanks, lab.ranks);
+  r.labBranches = Math.max(r.labBranches, lab.branches);
+  r.treasuryRanks = Math.max(r.treasuryRanks, Object.values(s.prestige.treasury).reduce((a, n) => a + (n ?? 0), 0));
+
+  const f = s.filialen;
+  f.stars += stars;
+  f.earned += stars;
+  f.count += 1;
+  f.startEarned = s.stats.totalEarned;
+
+  const p = s.prestige;
+  p.crowns = 0;
+  p.spent = 0;
+  p.treasury = {};
+  p.runStartEarned = s.stats.totalEarned;
+  p.runStartPlay = s.stats.playSeconds;
+
+  // research: a running lab rank is refunded, the archive keeps a share
+  const act = s.research.active;
+  if (act && !isMaster(act.id)) {
+    s.research.points += RESEARCH_BY_ID[act.id].cost[s.research.ranks[act.id]] ?? 0;
+    s.research.active = null;
+  }
+  const keep = starValue(s, 'rezeptarchiv');
+  for (const n of RESEARCH) s.research.ranks[n.id] = Math.floor(s.research.ranks[n.id] * keep + 1e-9);
+
+  // the best managers move along (Erfahrene Belegschaft), the others stay behind
+  const take = Math.round(starValue(s, 'belegschaft'));
+  const kept = [...s.managers].sort((a, b) => b.rarity - a.rarity).slice(0, take);
+  s.managers = s.managers.filter((m) => kept.includes(m));
+  s.hires = { floor: 0, lift: 0, ship: 0 };
+  for (const m of s.managers) {
+    s.hires[m.category] += 1;
+    if (m.assignedTo && m.assignedTo !== 'f0' && m.assignedTo !== 'lift' && m.assignedTo !== 'ship') {
+      m.home = m.assignedTo;
+      m.assignedTo = null;
+    }
+    m.skillActive = 0;
+    m.skillCooldown = 0;
+  }
+
+  contractsOnBrandSale(s);
+  s.money = D(BALANCE.startMoney);
+  s.floors = freshFloors();
+  s.lift = freshLift();
+  s.ship = freshShip();
+  for (const m of s.managers) if (m.assignedTo) setStationManager(s, m.assignedTo, m.id);
+  s.boosts = [];
+  s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
+  applyRunStart(s);
+  updateRecords(s);
+  return stars;
+}
+
+/** Buys the next rank of a star bonus. */
+export function buyStarBonus(s: GameState, id: StarBonusId): boolean {
+  const cost = starCost(s, id);
+  if (cost === null || s.filialen.stars < cost) return false;
+  const before = starValue(s, id);
+  s.filialen.stars -= cost;
+  s.filialen.ranks[id] = (s.filialen.ranks[id] ?? 0) + 1;
+  if (id === 'gruenderkapital') s.money = s.money.add(D(starValue(s, id) - before));
+  return true;
 }
 
 /** Remembers the fastest way to the 5th floor (shown in the brand-sale dialog). */

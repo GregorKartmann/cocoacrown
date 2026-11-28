@@ -4,6 +4,7 @@
  */
 import { TREASURY_BY_ID, type TreasuryId } from '../config/treasury';
 import { D } from '../core/num';
+import { starValue } from '../config/filialen';
 import type { GameState } from './types';
 
 export function treasuryRank(s: GameState, id: TreasuryId): number {
@@ -73,7 +74,7 @@ export function treasuryOfflineSeconds(s: GameState): number {
 
 /** Applies the start bonuses right after a brand sale reset the factory. */
 export function applyRunStart(s: GameState): void {
-  const money = treasuryValue(s, 'startkapital');
+  const money = treasuryValue(s, 'startkapital') + starValue(s, 'gruenderkapital');
   if (money > 0) s.money = s.money.add(D(money));
   s.floors[0].level = startFloorLevel(s, 0);
   s.lift.level = Math.max(1, treasuryValue(s, 'startaufzug'));

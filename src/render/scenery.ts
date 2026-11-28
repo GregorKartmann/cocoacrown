@@ -86,6 +86,8 @@ export class Sky extends Container {
 export class Landscape extends Container {
   readonly back = new Container();
   readonly front = new Container();
+  /** Far skyline of the current Filiale (none in the Stammhaus). */
+  skyline: string | null = null;
 
   layout(groundY: number) {
     this.back.removeChildren();
@@ -93,6 +95,7 @@ export class Landscape extends Container {
     const span = 2600;
     const left = L.towerW / 2 - span / 2;
     const base = groundY + L.groundH; // sidewalk top
+
 
     // city band: rows 48 % … 86 % of the painting (roofs, trees, fence)
     const key = 'hintergruende/stadt_und_strasse';
@@ -108,6 +111,22 @@ export class Landscape extends Container {
       s.scale.set(i % 2 ? -k : k, k);
       s.position.set(left + i * tileW + (i % 2 ? tileW : 0), base + 2);
       this.back.addChild(s);
+    }
+    // the Filiale's far skyline behind the street's houses, its landmarks flanking
+    // the tower on wide screens; mirrored copies hide the ends on very wide ones
+    if (this.skyline) {
+      const st = tex(this.skyline);
+      const w = 1300;
+      const sk = w / st.width;
+      const bandTop = base + 2 - (y1 - y0) * k;
+      for (let i = -1; i <= 1; i++) {
+        const s = new Sprite(st);
+        s.anchor.set(0, 1);
+        s.scale.set(i === 0 ? sk : -sk, sk);
+        s.position.set(L.towerW / 2 - w / 2 + i * w + (i === 0 ? 0 : w), bandTop + 56);
+        s.alpha = 0.95;
+        this.back.addChildAt(s, 0);
+      }
     }
     // cobblestones from the bottom of the painting
     const cob = subTex(key, 0, y1, t.width, t.height - y1);

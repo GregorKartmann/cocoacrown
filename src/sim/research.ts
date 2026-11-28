@@ -1,4 +1,5 @@
 import { LAB_FLOOR, OFFLINE_HOURS, RESEARCH, RESEARCH_BY_ID, RESEARCH_POINTS, type ResearchId } from '../config/research';
+import { MASTER, MASTER_BY_ID, isMaster, masterCost, masterDuration, type MasterId } from '../config/master';
 import type { GameState, ResearchState, SimContext } from './types';
 
 /* ------------------------------------------------------------------------- */
@@ -8,7 +9,18 @@ import type { GameState, ResearchState, SimContext } from './types';
 export function defaultResearch(): ResearchState {
   const ranks = {} as Record<ResearchId, number>;
   for (const n of RESEARCH) ranks[n.id] = 0;
-  return { points: 0, earned: 0, ranks, active: null, open: false };
+  const master = {} as Record<MasterId, number>;
+  for (const m of MASTER) master[m.id] = 0;
+  return { points: 0, earned: 0, ranks, active: null, open: false, master, masterOpen: false };
+}
+
+export function masterRank(s: GameState, id: MasterId): number {
+  return s.research.master[id] ?? 0;
+}
+
+/** Share added by a Meisterrezept (1 + per × rank). */
+function mf(s: GameState, id: MasterId): number {
+  return 1 + MASTER_BY_ID[id].per * masterRank(s, id);
 }
 
 export function rank(s: GameState, id: ResearchId): number {
@@ -20,9 +32,9 @@ export function rank(s: GameState, id: ResearchId): number {
 /* ------------------------------------------------------------------------- */
 
 export const R = {
-  floorSpeed: (s: GameState) => 1 + 0.06 * rank(s, 'schnellere_zyklen'),
+  floorSpeed: (s: GameState) => (1 + 0.06 * rank(s, 'schnellere_zyklen')) * mf(s, 'feinconche'),
   floorCost: (s: GameState) => 1 - 0.05 * rank(s, 'waermefuehrung'),
-  floorYield: (s: GameState) => 1 + 0.25 * rank(s, 'chargengroesse'),
+  floorYield: (s: GameState) => (1 + 0.25 * rank(s, 'chargengroesse')) * mf(s, 'doppelform'),
   shipCapacity: (s: GameState) => 1 + 0.1 * rank(s, 'lieferflotte'),
   buffer: (s: GameState) => 1 + 0.3 * rank(s, 'lagerkapazitaet'),
   offlineSeconds: (s: GameState) => OFFLINE_HOURS[Math.min(OFFLINE_HOURS.length - 1, rank(s, 'lagerkapazitaet'))] * 3600,
@@ -32,7 +44,11 @@ export const R = {
   goldenReward: (s: GameState) => 1 + 0.2 * rank(s, 'qualitaetskontrolle'),
   skillDuration: (s: GameState) => 1 + 0.2 * rank(s, 'meisterrezept'),
   skillCooldown: (s: GameState) => 1 - 0.1 * rank(s, 'meisterrezept'),
-  price: (s: GameState) => 1 + 0.06 * rank(s, 'verkaufsstellen'),
+  price: (s: GameState) => (1 + 0.06 * rank(s, 'verkaufsstellen')) * mf(s, 'edelkakao'),
+  /** Lift and van capacity from the Kühlkette. */
+  coldChain: (s: GameState) => mf(s, 'kuehlkette'),
+  /** Contract pay from the Meistersiegel. */
+  contractPay: (s: GameState) => mf(s, 'meistersiegel'),
   perCrownBonus: (s: GameState) => 0.01 * rank(s, 'markensiegel'),
   /** Floors 6–8 (index ≥ 5). */
   premium: (s: GameState, floor: number) => (floor >= 5 ? 1 + 0.3 * rank(s, 'premiumsortiment') : 1),
@@ -105,9 +121,60 @@ export function advanceResearch(s: GameState, dt: number, ctx: SimContext | null
   if (!a) return;
   a.remaining -= dt;
   if (a.remaining <= 1e-9) {
-    s.research.ranks[a.id] = rank(s, a.id) + 1;
     s.research.active = null;
-    ctx?.events?.push({ type: 'researchDone', id: a.id, rank: s.research.ranks[a.id] });
+    let r: number;
+    if (isMaster(a.id)) r = s.research.master[a.id] = masterRank(s, a.id) + 1;
+    else {
+      r = s.research.ranks[a.id] = rank(s, a.id) + 1;
+      checkMasterOpen(s);
+    }
+    ctx?.events?.push({ type: 'researchDone', id: a.id, rank: r });
     if (ctx?.report) ctx.report.researchDone.push(a.id);
   }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Meisterrezepte                                                             */
+/* ------------------------------------------------------------------------- */
+
+/** Lab ranks done in total and branches finished completely. */
+export function labTotals(s: GameState): { ranks: number; branches: number } {
+  let ranks = 0;
+  const done = new Map<string, boolean>();
+  for (const n of RESEARCH) {
+    const r = Math.min(n.maxRank, rank(s, n.id));
+    ranks += r;
+    done.set(n.branch, (done.get(n.branch) ?? true) && r >= n.maxRank);
+  }
+  return { ranks, branches: [...done.values()].filter(Boolean).length };
+}
+
+/** Every lab node at its top rank. */
+export function labComplete(s: GameState): boolean {
+  return RESEARCH.every((n) => rank(s, n.id) >= n.maxRank);
+}
+
+/** Opens the Meisterbuch for good once the whole lab is researched. */
+export function checkMasterOpen(s: GameState): void {
+  if (!s.research.masterOpen && labComplete(s)) s.research.masterOpen = true;
+}
+
+export function masterNext(s: GameState, id: MasterId): { rank: number; cost: number; duration: number } {
+  const r = masterRank(s, id);
+  return { rank: r + 1, cost: masterCost(r), duration: Math.round(masterDuration(r) * R.researchTime(s)) };
+}
+
+export function whyNotMaster(s: GameState, id: MasterId): StartBlock {
+  if (!s.research.masterOpen) return 'closed';
+  if (s.research.active) return 'busy';
+  if (s.research.points < masterNext(s, id).cost) return 'points';
+  return null;
+}
+
+export function startMaster(s: GameState, id: MasterId): boolean {
+  if (whyNotMaster(s, id) !== null) return false;
+  const next = masterNext(s, id);
+  s.research.points -= next.cost;
+  s.research.active = { id, remaining: next.duration, total: next.duration };
+  return true;
 }

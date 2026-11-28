@@ -276,3 +276,67 @@ test('Lieferverträge und Schatzkammer: annehmen, liefern, abholen, Bonus kaufen
   expect(t.spent).toBe(4);
   expect(errors).toEqual([]);
 });
+
+test('Filialen, Meisterbuch und Alle abholen', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  type W = { __cc: { give: (n: number) => void; store: any } };
+  await page.evaluate(() => {
+    const w = window as unknown as W;
+    const st = w.__cc.store;
+    w.__cc.give(1e22);
+    st.state.prestige.crowns = 2100;
+    st.state.prestige.runs = 12;
+    for (let f = 1; f < 10; f++) st.unlock(f);
+    st.notify(true);
+  });
+  await page.getByTestId('crown-btn').click();
+  await page.getByTestId('ptab-filialen').click();
+  await expect(page.getByTestId('filialen-panel')).toBeVisible();
+  await page.getByTestId('fil-open').click();
+  await expect(page.getByTestId('fil-confirm')).toContainText('Brüssel');
+  await page.getByTestId('fil-confirm-ok').click();
+  await expect(page.getByTestId('fil-here')).toContainText('Brüssel');
+  await expect(page.getByTestId('fil-stars')).toHaveText('8');
+  await page.getByTestId('star-buy-kronenpraegung').click();
+  await expect(page.getByTestId('fil-stars')).toHaveText('6');
+  const s = await page.evaluate(() => {
+    const st = (window as unknown as W).__cc.store.state;
+    return { floors: st.floors.filter((f: { unlocked: boolean }) => f.unlocked).length, crowns: st.prestige.crowns, count: st.filialen.count };
+  });
+  expect(s).toEqual({ floors: 1, crowns: 0, count: 1 });
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as W).__cc.store.state.filialen.ranks.kronenpraegung)).toBe(1);
+
+  // Meisterbuch
+  await page.evaluate(() => {
+    const st = (window as unknown as W).__cc.store;
+    const r = st.state.research;
+    r.open = true;
+    r.masterOpen = true;
+    r.points = 20;
+    st.notify(true);
+  });
+  await page.getByTestId('nav-research').click();
+  await page.getByTestId('lab-tab-master').click();
+  await page.getByTestId('master-start-edelkakao').click();
+  expect(await page.evaluate(() => (window as unknown as W).__cc.store.state.research.active.id)).toBe('edelkakao');
+  await page.keyboard.press('Escape');
+
+  // milestone notice and "Alle abholen"
+  await page.evaluate(() => {
+    const st = (window as unknown as W).__cc.store;
+    st.state.stats.liftTrips = 12000;
+    st.state.stats.vanTrips = 30000;
+    st.notify(true);
+  });
+  await expect(page.getByTestId('milestone-banner')).toBeVisible({ timeout: 5000 });
+  await page.getByTestId('milestone-banner').click();
+  await page.getByTestId('claim-all-achievements').click();
+  const claimed = await page.evaluate(() => (window as unknown as W).__cc.store.state.goals.claimed.length);
+  expect(claimed).toBeGreaterThanOrEqual(6);
+  expect(errors).toEqual([]);
+});

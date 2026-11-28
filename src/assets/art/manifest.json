@@ -223,6 +223,70 @@
   "h": 220,
   "w": 117
  },
+ "filialen/boni/belegschaft": {
+  "h": 146,
+  "w": 160
+ },
+ "filialen/boni/gruenderkapital": {
+  "h": 114,
+  "w": 160
+ },
+ "filialen/boni/kronenpraegung": {
+  "h": 160,
+  "w": 120
+ },
+ "filialen/boni/lieferflotte": {
+  "h": 111,
+  "w": 160
+ },
+ "filialen/boni/rezeptarchiv": {
+  "h": 106,
+  "w": 160
+ },
+ "filialen/eroeffnung": {
+  "h": 608,
+  "w": 1080
+ },
+ "filialen/karte": {
+  "h": 1080,
+  "w": 810
+ },
+ "filialen/nadel": {
+  "h": 150,
+  "w": 56
+ },
+ "filialen/skyline/bruessel": {
+  "h": 246,
+  "w": 1600
+ },
+ "filialen/skyline/wien": {
+  "h": 247,
+  "w": 1600
+ },
+ "filialen/skyline/zuerich": {
+  "h": 226,
+  "w": 1600
+ },
+ "filialen/stern": {
+  "h": 154,
+  "w": 160
+ },
+ "filialen/wappen/bruessel": {
+  "h": 200,
+  "w": 174
+ },
+ "filialen/wappen/stammhaus": {
+  "h": 200,
+  "w": 175
+ },
+ "filialen/wappen/wien": {
+  "h": 200,
+  "w": 174
+ },
+ "filialen/wappen/zuerich": {
+  "h": 200,
+  "w": 174
+ },
  "forschung/forschungsmarke": {
   "h": 220,
   "w": 214
@@ -486,6 +550,38 @@
  "maschinen/upgrades/zeiger": {
   "h": 160,
   "w": 38
+ },
+ "meisterrezepte/meisterbuch": {
+  "h": 540,
+  "w": 960
+ },
+ "meisterrezepte/symbole/doppelform": {
+  "h": 140,
+  "w": 160
+ },
+ "meisterrezepte/symbole/edelkakao": {
+  "h": 160,
+  "w": 115
+ },
+ "meisterrezepte/symbole/feinconche": {
+  "h": 151,
+  "w": 160
+ },
+ "meisterrezepte/symbole/kuehlkette": {
+  "h": 160,
+  "w": 158
+ },
+ "meisterrezepte/symbole/meistersiegel": {
+  "h": 89,
+  "w": 160
+ },
+ "meldungen/banderole": {
+  "h": 137,
+  "w": 600
+ },
+ "meldungen/strahlenkranz": {
+  "h": 384,
+  "w": 384
  },
  "oberflaeche/auftraege": {
   "h": 128,

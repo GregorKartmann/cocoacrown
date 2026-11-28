@@ -12,12 +12,15 @@ import { StationSheet, UnlockSheet } from './components/StationSheet';
 import { HireReveal, ManagerSheet, stationName } from './components/ManagerSheet';
 import { OverviewSheet, SettingsSheet, StatsSheet } from './components/MenuSheets';
 import { GoalsSheet } from './components/GoalsSheet';
+import { MilestoneBanner } from './components/MilestoneBanner';
+import { STAR_BONUS_BY_ID, cityFor } from '../config/filialen';
 import { QUESTS } from '../config/quests';
 import { ACHIEVEMENTS, DAILY_BY_ID } from '../config/goals';
 import { rewardText } from '../sim/goals';
 import { BrandSoldDialog, PrestigeSheet } from './components/PrestigeSheet';
 import { ResearchSheet } from './components/ResearchSheet';
 import { LAB_FLOOR, RESEARCH_BY_ID } from '../config/research';
+import { isMaster, labName } from '../config/master';
 import { WinterButton, WinterSheet } from './components/WinterSheet';
 import { ContractStrip, ContractsSheet } from './components/ContractsSheet';
 import { CONTRACTS, CUSTOMER_BY_ID } from '../config/contracts';
@@ -31,9 +34,9 @@ type SheetState =
   | { kind: 'unlock'; floor: number }
   | { kind: 'managers'; target?: StationId }
   | { kind: 'overview' }
-  | { kind: 'quests' }
+  | { kind: 'quests'; tab?: 'daily' | 'achievements' | 'quests' }
   | { kind: 'stats' }
-  | { kind: 'prestige'; tab?: 'sale' | 'treasury' }
+  | { kind: 'prestige'; tab?: 'sale' | 'treasury' | 'filialen' }
   | { kind: 'research' }
   | { kind: 'winter' }
   | { kind: 'contracts' }
@@ -50,6 +53,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
   const worldRef = useRef<World | null>(null);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [milestones, setMilestones] = useState<string[]>([]);
   const [bump, setBump] = useState(0);
   const [reveal, setReveal] = useState<string | null>(null);
   const [sold, setSold] = useState<number | null>(null);
@@ -152,10 +156,9 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
           else toast(`Express! Aufzug und Lieferwagen ×${e.reward.factor} Tempo für ${e.reward.duration} s`, 'gold');
           break;
         case 'achievement': {
-          const a = ACHIEVEMENTS.find((x) => x.id === e.id);
           audio.play('milestone');
           haptic(hap, 25);
-          if (a) toast(`Erfolg erreicht: ${a.title}`, 'gold');
+          if (ACHIEVEMENTS.some((x) => x.id === e.id)) setMilestones((q) => [...q, e.id]);
           break;
         }
         case 'dailyGoal': {
@@ -171,6 +174,24 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
             `Alle Tagesziele geschafft! Serie: ${e.streak} ${e.streak === 1 ? 'Tag' : 'Tage'}${e.rewards.length ? ` · ${e.rewards.map(rewardText).join(' + ')}` : ''}`,
             'gold',
           );
+          break;
+        case 'filialeOpened': {
+          audio.play('milestone');
+          haptic(hap, 50);
+          toast(`Filiale in ${cityFor(e.count).name} eröffnet: +${e.stars} ${e.stars === 1 ? 'Filialstern' : 'Filialsterne'}`, 'gold');
+          setBump((b) => b + 1);
+          break;
+        }
+        case 'starBought':
+          audio.play('milestone');
+          haptic(hap, 30);
+          toast(`${STAR_BONUS_BY_ID[e.id].name} Rang ${e.rank}`, 'gold');
+          break;
+        case 'claimedAll':
+          audio.play('claim');
+          haptic(hap, 20);
+          toast(`${e.count} Erfolge abgeholt: ${e.text}`, 'good');
+          setBump((b) => b + 1);
           break;
         case 'claimed':
           audio.play('claim');
@@ -235,7 +256,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         case 'researchDone':
           audio.play('milestone');
           haptic(hap, 30);
-          toast(`Forschung abgeschlossen: ${RESEARCH_BY_ID[e.id].name} (Rang ${e.rank})`, 'gold');
+          toast(`${isMaster(e.id) ? 'Meisterrezept' : 'Forschung'} abgeschlossen: ${labName(e.id, RESEARCH_BY_ID)} (Rang ${e.rank})`, 'gold');
           break;
         case 'researchStarted':
           audio.play('upgrade');
@@ -415,6 +436,11 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
           />
         </div>
         <Toasts items={toasts} />
+        <MilestoneBanner
+          queue={milestones}
+          onDone={(k) => setMilestones((q) => q.slice(k))}
+          onOpen={() => setSheet({ kind: 'quests', tab: 'achievements' })}
+        />
         {updateAvailable && (
           <div className="toasts" style={{ top: 'auto', bottom: 'calc(var(--safe-bottom) + 170px)', pointerEvents: 'auto' }}>
             <div className="toast gold" style={{ animation: 'toastIn 0.3s ease' }}>
@@ -430,7 +456,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         {sheet?.kind === 'unlock' && <UnlockSheet floor={sheet.floor} onClose={close} />}
         {sheet?.kind === 'managers' && <ManagerSheet target={sheet.target} onClose={close} onHired={(id) => setReveal(id)} />}
         {sheet?.kind === 'overview' && <OverviewSheet onClose={close} onStation={openStation} />}
-        {sheet?.kind === 'quests' && <GoalsSheet onClose={close} initial={store.state.quest.index < QUESTS.length ? 'quests' : 'daily'} />}
+        {sheet?.kind === 'quests' && <GoalsSheet onClose={close} initial={sheet.tab ?? (store.state.quest.index < QUESTS.length ? 'quests' : 'daily')} />}
         {sheet?.kind === 'stats' && <StatsSheet onClose={close} onPrestige={() => setSheet({ kind: 'prestige' })} />}
         {sheet?.kind === 'prestige' && <PrestigeSheet onClose={close} initial={sheet.tab} />}
         {sheet?.kind === 'contracts' && <ContractsSheet onClose={close} />}

@@ -162,7 +162,10 @@ function researchDone(s: GameState): { branches: number; ranks: number } {
 }
 export const RESEARCH_RANKS = RESEARCH.reduce((a, n) => a + n.maxRank, 0);
 export const TREASURY_RANKS = TREASURY.reduce((a, t) => a + t.costs.length, 0);
-const treasuryBought = (s: GameState) => TREASURY.reduce((a, t) => a + Math.min(t.costs.length, s.prestige.treasury[t.id] ?? 0), 0);
+// crowns, treasury and lab start over in a new Filiale: the records keep the best value
+const treasuryBought = (s: GameState) =>
+  Math.max(s.stats.records.treasuryRanks, TREASURY.reduce((a, t) => a + Math.min(t.costs.length, s.prestige.treasury[t.id] ?? 0), 0));
+const crownsOwned = (s: GameState) => Math.max(s.prestige.crowns, s.stats.records.maxCrowns);
 
 /** Brand sale to the 8th floor: best time, shown as "Bestzeit 12:34". */
 function floor8Text(s: GameState): string {
@@ -312,8 +315,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'customers_all', category: 'Lieferverträge', icon: 'ruf', badge: 'gold', title: `Alle ${CUSTOMERS.length === 6 ? 'sechs' : CUSTOMERS.length} Kunden beliefern`, target: CUSTOMERS.length, value: (s) => s.stats.records.customers.length, reward: hire },
 
   /* Rezeptlabor */
-  { id: 'lab_branch', series: 'lab', category: 'Rezeptlabor', icon: 'lab', badge: 'gold', title: 'Einen Forschungszweig komplett erforschen', target: 1, value: (s) => researchDone(s).branches, reward: rp(3) },
-  { id: 'lab_all', series: 'lab', category: 'Rezeptlabor', icon: 'lab', badge: 'platin', title: 'Alle Forschungen abschließen', target: RESEARCH_RANKS, value: (s) => researchDone(s).ranks, reward: bean },
+  { id: 'lab_branch', series: 'lab', category: 'Rezeptlabor', icon: 'lab', badge: 'gold', title: 'Einen Forschungszweig komplett erforschen', target: 1, value: (s) => Math.max(s.stats.records.labBranches, researchDone(s).branches), reward: rp(3) },
+  { id: 'lab_all', series: 'lab', category: 'Rezeptlabor', icon: 'lab', badge: 'platin', title: 'Alle Forschungen abschließen', target: RESEARCH_RANKS, value: (s) => Math.max(s.stats.records.labRanks, researchDone(s).ranks), reward: bean },
 
   /* Offline-Fortschritt */
   ...series('clock', 'Offline-Fortschritt', 'clock', (s) => s.stats.offlineSeconds, (_, v) => `${v >= 86400 * 2 ? `${v / 86400} Tage` : v >= 86400 ? '24 Stunden' : v === 3600 ? '1 Stunde' : `${v / 3600} Stunden`} Offline-Fortschritt sammeln`, [
@@ -330,7 +333,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'prestige_10', series: 'prestige', category: 'Prestige', icon: 'prestige', badge: 'gold', title: '10 Marken verkaufen', target: 10, value: (s) => s.prestige.runs, reward: rp(3) },
   { id: 'prestige_25', series: 'prestige', category: 'Prestige', icon: 'prestige', badge: 'platin', title: '25 Marken verkaufen', target: 25, value: (s) => s.prestige.runs, reward: PLATIN },
   { id: 'prestige_50', series: 'prestige', category: 'Prestige', icon: 'prestige', badge: 'diamant', title: '50 Marken verkaufen', target: 50, value: (s) => s.prestige.runs, reward: DIAMANT },
-  ...series('crowns', 'Prestige', 'crowns', (s) => s.prestige.crowns, (n) => `${n} Kronen besitzen`, [
+  ...series('crowns', 'Prestige', 'crowns', crownsOwned, (n) => `${n} Kronen besitzen`, [
     ['bronze', 25, rp(1)],
     ['silver', 100, rp(2)],
     ['gold', 500, rp(3)],
