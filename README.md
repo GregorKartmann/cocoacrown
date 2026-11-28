@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.11.1 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene, 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression und lokalen Spielständen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.12.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression und lokalen Spielständen.
 
 ## Starten
 

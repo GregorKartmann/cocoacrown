@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE, type FloorDef } from '../src/config/balance';
 import { TREASURY } from '../src/config/treasury';
 import { buyStarBonus, filialeReady, openFiliale, sellBrand } from '../src/sim/actions';
-import { STAR_BONUSES, cityFor, starCost, type StarBonusId } from '../src/config/filialen';
+import { STAR_BONUSES, starCost, type StarBonusId } from '../src/config/filialen';
 import { analyzeFlow, crownFactorFor, crownsAvailable, prestigeUnlocked } from '../src/sim/formulas';
 import { createGame } from '../src/sim/init';
 import { buyTreasury, treasuryCost } from '../src/sim/treasury';
@@ -128,10 +128,12 @@ export function longCampaign(attentive: boolean, hours: number) {
     const floors = s.floors.filter((f) => f.unlocked).length;
     const levels = s.floors.filter((f) => f.unlocked).map((f) => f.level).join('/') + ` A${s.lift.level} V${s.ship.level}`;
     let gained = 0;
+    spendStars(s);
     if (FIL && filialeReady(s)) {
-      const crowns = s.prestige.crowns + crownsAvailable(s);
-      const stars = openFiliale(s);
-      openings.push(`${(total / 3600).toFixed(1)} h: ${cityFor(s.filialen.count).name} (+${stars} Sterne aus ${crowns} Kronen)`);
+      const crowns = s.prestige.crowns;
+      const before = s.filialen.earned;
+      const city = openFiliale(s);
+      openings.push(`${(total / 3600).toFixed(1)} h: ${city} (Sterne ${before} → ${s.filialen.earned}, ${crowns} Kronen)`);
       spendStars(s);
     } else gained = prestigeUnlocked(s) ? sellBrand(s) : 0;
     spendTreasury(s);

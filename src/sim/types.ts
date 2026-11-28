@@ -222,9 +222,38 @@ export interface ResearchState {
 }
 
 /** Filialen (0.11.0): the second prestige layer. */
+/** A paused city's factory (0.12.0): everything that belongs to one city. */
+export interface CitySave {
+  money: Decimal;
+  floors: FloorState[];
+  lift: LiftState;
+  ship: ShipState;
+  managers: Manager[];
+  hires: { floor: number; lift: number; ship: number };
+  crowns: number;
+  spent: number;
+  treasury: Partial<Record<TreasuryId, number>>;
+  /** Earnings made in this city, in total and in its current run. */
+  earned: Decimal;
+  runEarned: Decimal;
+  /** Play seconds of the city's current run. */
+  runPlay: number;
+  ranks: Record<ResearchId, number>;
+  /** Lab work that pauses with the city. */
+  active: { id: ResearchId | MasterId; remaining: number; total: number } | null;
+}
+
 export interface FilialenState {
-  /** Filialen opened so far (0 = still in the Stammhaus). */
+  /** Filialen opened so far (0 = still in the Stammhaus); = opened.length − 1. */
   count: number;
+  /** Cities opened, in order (the Stammhaus first). */
+  opened: CityId[];
+  /** The city the player is in. */
+  current: CityId;
+  /** Paused cities. */
+  saved: Partial<Record<CityId, CitySave>>;
+  /** Stars each city's crowns have paid out so far. */
+  starsGiven: Partial<Record<CityId, number>>;
   /** Unspent Filialsterne. */
   stars: number;
   /** Stars ever earned (each adds income). */

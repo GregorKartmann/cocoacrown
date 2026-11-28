@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.11.1 (Filialbonus: verlassene Städte liefern weiter)';
+export const APP_VERSION = '0.12.0 (Städte wechseln: jede Filiale behält ihre Fabrik)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

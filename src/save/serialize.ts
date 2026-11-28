@@ -2,8 +2,8 @@ import { BALANCE } from '../config/balance';
 import { D, deser, ser } from '../core/num';
 import { SAVE_VERSION, defaultFilialen, defaultRecords, defaultSettings } from '../sim/init';
 import { MASTER_IDS, type MasterId } from '../config/master';
-import { CITIES, STAR_BONUSES } from '../config/filialen';
-import type { BuyMode, ContractOffer, ContractsState, FilialenState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, StationId, VanPhase, WinterState } from '../sim/types';
+import { CITIES, STAR_BONUSES, type CityId } from '../config/filialen';
+import type { BuyMode, CitySave, ContractOffer, ContractsState, FilialenState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, ResearchState, StationId, VanPhase, WinterState } from '../sim/types';
 import { migrate } from './migrations';
 import { RESEARCH_BY_ID, RESEARCH_IDS, type ResearchId } from '../config/research';
 import { defaultResearch } from '../sim/research';
@@ -66,7 +66,15 @@ export function toPlain(s: GameState): Record<string, unknown> {
         : null,
     },
     research: { ...s.research, ranks: { ...s.research.ranks }, master: { ...s.research.master }, active: s.research.active ? { ...s.research.active } : null },
-    filialen: { ...s.filialen, ranks: { ...s.filialen.ranks }, cities: { ...s.filialen.cities }, startEarned: ser(s.filialen.startEarned) },
+    filialen: {
+      ...s.filialen,
+      opened: [...s.filialen.opened],
+      ranks: { ...s.filialen.ranks },
+      cities: { ...s.filialen.cities },
+      starsGiven: { ...s.filialen.starsGiven },
+      saved: Object.fromEntries(Object.entries(s.filialen.saved).map(([k, c]) => [k, cityToPlain(c as CitySave)])),
+      startEarned: ser(s.filialen.startEarned),
+    },
     goals: { claimed: [...s.goals.claimed] },
     rewards: { ...s.rewards },
     daily: {
@@ -187,7 +195,8 @@ const BONUSES: ManagerBonus[] = ['speed', 'yield', 'cost', 'capacity', 'price'];
 const LIFT_PHASES: LiftPhase[] = ['idle', 'up', 'stop', 'down', 'unload'];
 const VAN_PHASES: VanPhase[] = ['dock', 'out', 'back'];
 
-export function fromPlain(o: Obj): GameState {
+/** The factory of one city: floors, lift, ship and managers (also used for paused cities). */
+function decodeFactory(o: Obj) {
   const floorsRaw = arr(o.floors, 'floors');
   if (floorsRaw.length !== BALANCE.floors.length) throw new SaveError('Etagenzahl passt nicht.');
   const maxLvl = BALANCE.floor.maxLevel;
@@ -254,6 +263,11 @@ export function fromPlain(o: Obj): GameState {
     };
   });
 
+  return { floors, lift, ship, managers };
+}
+
+export function fromPlain(o: Obj): GameState {
+  const { floors, lift, ship, managers } = decodeFactory(o);
   const hires = obj(o.hires, 'hires');
   const stats = obj(o.stats, 'stats');
   const golden = obj(o.golden, 'golden');
@@ -263,10 +277,7 @@ export function fromPlain(o: Obj): GameState {
   const dailyRaw = obj(o.daily ?? {}, 'daily');
   const research = obj(o.research ?? {}, 'research');
   const winterRaw = obj(o.winter ?? {}, 'winter');
-  const ranksRaw = obj(research.ranks ?? {}, 'research.ranks');
-  const ranks = defaultResearch().ranks;
-  for (const id of RESEARCH_IDS) ranks[id] = ranksRaw[id] === undefined ? 0 : int(ranksRaw[id], `research.${id}`, 0, RESEARCH_BY_ID[id].maxRank);
-  const activeRaw = research.active === null || research.active === undefined ? null : obj(research.active, 'research.active');
+  const ranks = decodeRanks(research.ranks);
   const goldenActive = golden.active === null || golden.active === undefined ? null : obj(golden.active, 'golden.active');
   const settings = obj(o.settings ?? defaultSettings(), 'settings');
   const def = defaultSettings();
@@ -326,16 +337,7 @@ export function fromPlain(o: Obj): GameState {
       points: int(research.points ?? 0, 'research.points', 0, Number.MAX_SAFE_INTEGER),
       earned: int(research.earned ?? 0, 'research.earned', 0, Number.MAX_SAFE_INTEGER),
       ranks,
-      active:
-        activeRaw &&
-        ((RESEARCH_IDS.includes(activeRaw.id as ResearchId) && ranks[activeRaw.id as ResearchId] < RESEARCH_BY_ID[activeRaw.id as ResearchId].maxRank) ||
-          MASTER_IDS.includes(activeRaw.id as MasterId))
-          ? {
-              id: activeRaw.id as ResearchId | MasterId,
-              remaining: num(activeRaw.remaining, 'research.remaining', 0, 1e7),
-              total: num(activeRaw.total, 'research.total', 1, 1e7),
-            }
-          : null,
+      active: decodeActive(research.active, ranks),
       open: typeof research.open === 'boolean' ? research.open : false,
       master: decodeMaster(research.master),
       masterOpen: typeof research.masterOpen === 'boolean' ? research.masterOpen : false,
@@ -460,7 +462,15 @@ function decodeFilialen(v: unknown): FilialenState {
   const f = defaultFilialen();
   if (!v || typeof v !== 'object' || Array.isArray(v)) return f;
   const o = v as Obj;
-  f.count = int(o.count ?? 0, 'filialen.count', 0, 1e6);
+  const ids = new Set(CITIES.map((c) => c.id as string));
+  const opened = (Array.isArray(o.opened) ? o.opened : []).filter((x): x is CityId => typeof x === 'string' && ids.has(x));
+  f.opened = ['stammhaus', ...[...new Set(opened)].filter((c) => c !== 'stammhaus')];
+  f.count = f.opened.length - 1;
+  f.current = typeof o.current === 'string' && f.opened.includes(o.current as CityId) ? (o.current as CityId) : f.opened[f.opened.length - 1];
+  const saved = o.saved && typeof o.saved === 'object' && !Array.isArray(o.saved) ? (o.saved as Obj) : {};
+  for (const id of f.opened) if (id !== f.current && saved[id] !== undefined && saved[id] !== null) f.saved[id] = decodeCity(saved[id], id);
+  const given = o.starsGiven && typeof o.starsGiven === 'object' && !Array.isArray(o.starsGiven) ? (o.starsGiven as Obj) : {};
+  for (const c of CITIES) if (given[c.id] !== undefined) f.starsGiven[c.id] = int(given[c.id], `filialen.starsGiven.${c.id}`, 0, 1e9);
   f.stars = int(o.stars ?? 0, 'filialen.stars', 0, 1e9);
   f.earned = Math.max(f.stars, int(o.earned ?? 0, 'filialen.earned', 0, 1e9));
   const ranks = o.ranks && typeof o.ranks === 'object' && !Array.isArray(o.ranks) ? (o.ranks as Obj) : {};
@@ -475,6 +485,70 @@ function decodeFilialen(v: unknown): FilialenState {
     if (typeof g === 'number' && Number.isFinite(g)) f.cities[c.id] = Math.max(0, Math.min(1, g));
   }
   return f;
+}
+
+function decodeRanks(v: unknown): Record<ResearchId, number> {
+  const raw = obj(v ?? {}, 'research.ranks');
+  const ranks = defaultResearch().ranks;
+  for (const id of RESEARCH_IDS) ranks[id] = raw[id] === undefined ? 0 : int(raw[id], `research.${id}`, 0, RESEARCH_BY_ID[id].maxRank);
+  return ranks;
+}
+
+function decodeActive(v: unknown, ranks: Record<ResearchId, number>): ResearchState['active'] {
+  if (v === null || v === undefined) return null;
+  const a = obj(v, 'research.active');
+  const id = a.id as string;
+  const ok = (RESEARCH_IDS.includes(id as ResearchId) && ranks[id as ResearchId] < RESEARCH_BY_ID[id as ResearchId].maxRank) || MASTER_IDS.includes(id as MasterId);
+  if (!ok) return null;
+  return { id: id as ResearchId | MasterId, remaining: num(a.remaining, 'research.remaining', 0, 1e7), total: num(a.total, 'research.total', 1, 1e7) };
+}
+
+/** A paused city (0.12.0). */
+function decodeCity(v: unknown, id: string): CitySave {
+  const o = obj(v, `filialen.saved.${id}`);
+  const { floors, lift, ship, managers } = decodeFactory(o);
+  const hires = obj(o.hires ?? {}, 'city.hires');
+  const ranks = decodeRanks(o.ranks);
+  return {
+    money: dec(o.money, 'city.money'),
+    floors,
+    lift,
+    ship,
+    managers,
+    hires: { floor: int(hires.floor ?? 0, 'city.hires', 0, 1e6), lift: int(hires.lift ?? 0, 'city.hires', 0, 1e6), ship: int(hires.ship ?? 0, 'city.hires', 0, 1e6) },
+    crowns: int(o.crowns ?? 0, 'city.crowns', 0, Number.MAX_SAFE_INTEGER),
+    spent: int(o.spent ?? 0, 'city.spent', 0, Number.MAX_SAFE_INTEGER),
+    treasury: decodeTreasury(o.treasury),
+    earned: dec(o.earned ?? '0', 'city.earned'),
+    runEarned: dec(o.runEarned ?? '0', 'city.runEarned'),
+    runPlay: num(o.runPlay ?? 0, 'city.runPlay', 0),
+    ranks,
+    active: decodeActive(o.active, ranks),
+  };
+}
+
+/** The parts of a factory that hold big numbers, as plain JSON. */
+function factoryToPlain(x: Pick<GameState, 'floors' | 'lift' | 'ship' | 'managers'>) {
+  return {
+    floors: x.floors.map((f) => ({ ...f, buffer: ser(f.buffer) })),
+    lift: { ...x.lift, cargo: ser(x.lift.cargo) },
+    ship: { ...x.ship, depot: ser(x.ship.depot), vans: x.ship.vans.map((v) => ({ ...v, cargo: ser(v.cargo) })) },
+    managers: x.managers.map((m) => ({ ...m, look: { ...m.look } })),
+  };
+}
+
+function cityToPlain(c: CitySave): Record<string, unknown> {
+  return {
+    ...c,
+    ...factoryToPlain(c),
+    money: ser(c.money),
+    hires: { ...c.hires },
+    treasury: { ...c.treasury },
+    earned: ser(c.earned),
+    runEarned: ser(c.runEarned),
+    ranks: { ...c.ranks },
+    active: c.active ? { ...c.active } : null,
+  };
 }
 
 function decodeTreasury(v: unknown): Partial<Record<TreasuryId, number>> {

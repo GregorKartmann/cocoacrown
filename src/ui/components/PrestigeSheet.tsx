@@ -9,7 +9,7 @@ import { IconCrown, IconLock } from '../icons';
 import { Sheet } from './Hud';
 import { TreasuryPanel } from './TreasuryPanel';
 import { FilialenPanel, StarIcon } from './FilialenPanel';
-import { STAR_BONUSES, starCost } from '../../config/filialen';
+import { STAR_BONUSES, filialenOpen, starCost } from '../../config/filialen';
 import { filialeReady } from '../../sim/actions';
 import { TREASURY } from '../../config/treasury';
 import { crownsFree, treasuryCost } from '../../sim/treasury';
@@ -42,7 +42,7 @@ export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initi
   const n = s.settings.notation;
   const [confirm, setConfirm] = useState(false);
   const hasTreasury = s.prestige.crowns > 0;
-  const hasFilialen = s.filialen.count > 0 || filialeReady(s) || s.stats.maxFloors >= 10;
+  const hasFilialen = filialenOpen(s) || filialeReady(s);
   const [tab, setTab] = useState<'sale' | 'treasury' | 'filialen'>(
     initial === 'treasury' && hasTreasury ? 'treasury' : initial === 'filialen' && hasFilialen ? 'filialen' : 'sale',
   );

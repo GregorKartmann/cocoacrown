@@ -1,7 +1,7 @@
 import { BALANCE } from '../config/balance';
 import type { ResearchId } from '../config/research';
 import type { MasterId } from '../config/master';
-import type { StarBonusId } from '../config/filialen';
+import type { CityId, StarBonusId } from '../config/filialen';
 import { startMaster, startResearch } from '../sim/research';
 import type { DailyMetric, GoalReward } from '../config/goals';
 import { ACHIEVEMENTS } from '../config/goals';
@@ -55,7 +55,8 @@ export type UiEvent =
   | { type: 'contractFailed'; customer: CustomerId }
   | { type: 'contractClosed'; payout: C.ContractPayout | null }
   | { type: 'treasuryBought'; id: TreasuryId; rank: number }
-  | { type: 'filialeOpened'; stars: number; count: number }
+  | { type: 'filialeOpened'; city: CityId; stars: number }
+  | { type: 'citySwitched'; city: CityId; stars: number }
   | { type: 'starBought'; id: StarBonusId; rank: number }
   | { type: 'fail'; station?: StationId };
 
@@ -503,17 +504,30 @@ export class GameStore {
     return ok;
   }
 
-  /** Moves the manufactory to the next city (see actions.openFiliale). */
-  openFiliale(): number {
-    const before = this.state.filialen.count;
-    const stars = A.openFiliale(this.state);
-    if (this.state.filialen.count > before) {
+  /** Opens the next city (see actions.openFiliale). */
+  openFiliale(): CityId | null {
+    const stars = this.state.filialen.earned;
+    const city = A.openFiliale(this.state);
+    if (city) {
       this.income.reset();
-      this.emit({ type: 'filialeOpened', stars, count: this.state.filialen.count });
+      this.emit({ type: 'filialeOpened', city, stars: this.state.filialen.earned - stars });
       this.persist(true);
     } else this.emit({ type: 'fail' });
     this.notify(true);
-    return stars;
+    return city;
+  }
+
+  /** Switches to a city opened before (see actions.switchCity). */
+  switchCity(id: CityId): boolean {
+    const stars = this.state.filialen.earned;
+    const ok = A.switchCity(this.state, id);
+    if (ok) {
+      this.income.reset();
+      this.emit({ type: 'citySwitched', city: id, stars: this.state.filialen.earned - stars });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
   }
 
   buyStarBonus(id: StarBonusId): boolean {

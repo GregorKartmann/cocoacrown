@@ -17,6 +17,10 @@
  *   7 – floors 9 and 10 appended, locked
  *   8 – stats.records (Meilensteine): level records taken from the current
  *       game, everything else starts at zero
+ *  11 – own factory per city (0.12.0): opened/current from the 0.11 tour,
+ *       paused cities without a factory start fresh when visited; stars are
+ *       re-earned with the square root of the crowns behind them (about one
+ *       star per 250 crowns before), bonus ranks bought cheapest first
  *  10 – filialen.cities: cities already left (0.11.0 saves) count with an
  *       Ausbaugrad of 70 %, about what the 10th floor stands at
  *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
@@ -25,7 +29,7 @@
  */
 import { BALANCE } from '../config/balance';
 import { RESEARCH } from '../config/research';
-import { cityFor } from '../config/filialen';
+import { STAR_BONUSES, cityFor, starsFor } from '../config/filialen';
 
 export type Migration = (data: Record<string, unknown>) => Record<string, unknown>;
 
@@ -70,6 +74,37 @@ export const MIGRATIONS: Record<number, Migration> = {
     stats.maxFloors = Math.max(1, open.length, reached5 ? 5 : 0);
     // daily state is created on load (time zone of this device)
     return { ...d, stats, goals: { claimed: [] }, rewards: { freeHires: 0, goldenBeans: 0 } };
+  },
+  10: (d) => {
+    const f = (d.filialen ?? {}) as Record<string, unknown>;
+    const count = typeof f.count === 'number' ? Math.max(0, Math.floor(f.count)) : 0;
+    const tour = Array.from({ length: count + 1 }, (_, k) => cityFor(k).id);
+    const opened = [...new Set(tour)];
+    const current = cityFor(count).id;
+    // the crowns behind the old stars, spread over the cities left (one star was 250 crowns)
+    const oldEarned = typeof f.earned === 'number' ? f.earned : 0;
+    const crownsLeft: Record<string, number> = {};
+    for (let k = 0; k < count; k++) crownsLeft[tour[k]] = (crownsLeft[tour[k]] ?? 0) + (oldEarned * 250) / count;
+    const starsGiven: Record<string, number> = {};
+    for (const [c, crowns] of Object.entries(crownsLeft)) starsGiven[c] = starsFor(crowns);
+    const earned = Object.values(starsGiven).reduce((a, n) => a + n, 0);
+    // keep the bought ranks as far as the new stars reach, cheapest ranks first
+    const old = (f.ranks ?? {}) as Record<string, number>;
+    const ranks: Record<string, number> = {};
+    let budget = earned;
+    for (;;) {
+      let best: { id: string; cost: number } | null = null;
+      for (const b of STAR_BONUSES) {
+        const r = ranks[b.id] ?? 0;
+        if (r >= Math.min(b.costs.length, old[b.id] ?? 0)) continue;
+        const cost = b.costs[r];
+        if (cost <= budget && (!best || cost < best.cost)) best = { id: b.id, cost };
+      }
+      if (!best) break;
+      ranks[best.id] = (ranks[best.id] ?? 0) + 1;
+      budget -= best.cost;
+    }
+    return { ...d, filialen: { ...f, count: opened.length - 1, opened, current, saved: {}, starsGiven, earned, stars: budget, ranks } };
   },
   9: (d) => {
     const f = (d.filialen ?? {}) as Record<string, unknown>;

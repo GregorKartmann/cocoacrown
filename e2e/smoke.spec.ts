@@ -304,12 +304,28 @@ test('Filialen, Meisterbuch und Alle abholen', async ({ page }) => {
   await expect(page.getByTestId('fil-stars')).toHaveText('6');
   const s = await page.evaluate(() => {
     const st = (window as unknown as W).__cc.store.state;
-    return { floors: st.floors.filter((f: { unlocked: boolean }) => f.unlocked).length, crowns: st.prestige.crowns, count: st.filialen.count };
+    return { floors: st.floors.filter((f: { unlocked: boolean }) => f.unlocked).length, crowns: st.prestige.crowns, opened: st.filialen.opened };
   });
-  expect(s).toEqual({ floors: 1, crowns: 0, count: 1 });
+  expect(s).toEqual({ floors: 1, crowns: 0, opened: ['stammhaus', 'bruessel'] });
   await page.reload();
   await expect(page.getByTestId('money')).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as W).__cc.store.state.filialen.ranks.kronenpraegung)).toBe(1);
+
+  // back to the Stammhaus: it continues exactly where it paused
+  await page.getByTestId('crown-btn').click();
+  await page.getByTestId('ptab-filialen').click();
+  await expect(page.getByTestId('fil-cities')).toContainText('Brüssel');
+  await page.getByTestId('fil-switch-stammhaus').click();
+  await expect(page.getByTestId('fil-switch-confirm')).toContainText('genau dort weiter');
+  await page.getByTestId('fil-switch-ok').click();
+  await expect(page.getByTestId('fil-here')).toContainText('Heimat');
+  const back = await page.evaluate(() => {
+    const st = (window as unknown as W).__cc.store.state;
+    return { floors: st.floors.filter((f: { unlocked: boolean }) => f.unlocked).length, crowns: st.prestige.crowns, current: st.filialen.current };
+  });
+  expect(back).toEqual({ floors: 10, crowns: 2100, current: 'stammhaus' });
+  await expect(page.getByTestId('fil-switch-bruessel')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // Meisterbuch
   await page.evaluate(() => {

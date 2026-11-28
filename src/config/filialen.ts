@@ -1,8 +1,11 @@
 /**
- * Filialen (0.11.0): the second prestige layer. With the 10th floor standing,
- * the whole manufactory moves to a new city: money, floors, crowns, treasury
- * and (most of) the research start over, the player gets Filialsterne.
- * Every star ever earned adds income; spent stars buy permanent bonuses.
+ * Filialen: four cities, each with a factory of its own (0.12.0). With the
+ * 10th floor standing a new city opens and starts from scratch; cities already
+ * opened can be switched to at any time and continue where they were left.
+ * Only the city the player is in runs – the others pause. Every city's crowns
+ * earn Filialsterne (with the square root); every star ever earned adds
+ * income, spent stars buy permanent bonuses. Cities left behind add a small
+ * income bonus by how far they were built up (Filialbonus, 0.11.1).
  */
 import type { GameState } from '../sim/types';
 
@@ -26,16 +29,58 @@ export const CITIES: City[] = [
   { id: 'wien', name: 'Wien', crest: 'filialen/wappen/wien', skyline: 'filialen/skyline/wien', map: [0.835, 0.585], flavor: 'Torten und Kaffeehäuser im Schatten des Doms.' },
 ];
 
-/** City of the n-th opening (0 = Stammhaus); after Wien the tour starts again in Brüssel. */
+export const CITY_BY_ID = Object.fromEntries(CITIES.map((c) => [c.id, c])) as Record<CityId, City>;
+
+/** City of the n-th opening in the 0.11 saves (0 = Stammhaus, after Wien again Brüssel); used by migrations. */
 export function cityFor(count: number): City {
   return CITIES[count === 0 ? 0 : 1 + ((count - 1) % (CITIES.length - 1))];
+}
+
+/** The city the player is in. */
+export function currentCity(s: GameState): City {
+  return CITY_BY_ID[s.filialen.current] ?? CITIES[0];
+}
+
+/** The next city that has not been opened yet, if any. */
+export function nextNewCity(s: GameState): City | null {
+  return CITIES.find((c) => !s.filialen.opened.includes(c.id)) ?? null;
+}
+
+/** Filialen (and their stars) start once the 10th floor was built for the first time. */
+export function filialenOpen(s: GameState): boolean {
+  return s.stats.maxFloors >= CITIES_UNLOCK_FLOORS || s.filialen.opened.length > 1;
+}
+const CITIES_UNLOCK_FLOORS = 10;
+
+/** Stars a city's crowns are worth: grows with the square root (2000 crowns → 8 stars). */
+export function starsFor(crowns: number): number {
+  return Math.floor(Math.sqrt(Math.max(0, crowns) / FILIALE.crownsPerStarSquared) + 1e-9);
+}
+
+/** Crowns the current city needs for its next star. */
+export function crownsForNextStar(s: GameState): number {
+  const n = starsFor(s.prestige.crowns) + 1;
+  return Math.ceil(n * n * FILIALE.crownsPerStarSquared);
+}
+
+/** Pays out the stars the current city's crowns earned since the last time; returns how many. */
+export function syncStars(s: GameState): number {
+  if (!filialenOpen(s)) return 0;
+  const f = s.filialen;
+  const target = starsFor(s.prestige.crowns);
+  const given = f.starsGiven[f.current] ?? 0;
+  if (target <= given) return 0;
+  f.starsGiven[f.current] = target;
+  f.stars += target - given;
+  f.earned += target - given;
+  return target - given;
 }
 
 export const FILIALE = {
   /** The 10th floor (index 9) has to stand in the current run. */
   unlockFloor: 9,
-  /** One star per this many crowns owned in the city (spent ones count). */
-  crownsPerStar: 250,
+  /** Stars of a city = √(crowns / this): 2000 crowns give 8 stars (spent crowns count). */
+  crownsPerStarSquared: 31.25,
   /** Income bonus per star ever earned … */
   starIncome: 0.05,
   /** … in full up to this many stars, beyond that it grows with the square root (like the crowns). */
@@ -159,7 +204,7 @@ export function cityBonus(grade: number): number {
 
 /** Income factor of all cities left behind (the current one does not count). */
 export function cityFactor(s: GameState): number {
-  const here = cityFor(s.filialen.count).id;
+  const here = s.filialen.current;
   let sum = 0;
   for (const c of CITIES) if (c.id !== here) sum += cityBonus(s.filialen.cities[c.id] ?? 0);
   return 1 + sum;

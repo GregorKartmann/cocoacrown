@@ -13,7 +13,7 @@ import { HireReveal, ManagerSheet, stationName } from './components/ManagerSheet
 import { OverviewSheet, SettingsSheet, StatsSheet } from './components/MenuSheets';
 import { GoalsSheet } from './components/GoalsSheet';
 import { MilestoneBanner } from './components/MilestoneBanner';
-import { STAR_BONUS_BY_ID, cityFor } from '../config/filialen';
+import { CITY_BY_ID, STAR_BONUS_BY_ID } from '../config/filialen';
 import { QUESTS } from '../config/quests';
 import { ACHIEVEMENTS, DAILY_BY_ID } from '../config/goals';
 import { rewardText } from '../sim/goals';
@@ -175,10 +175,13 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
             'gold',
           );
           break;
-        case 'filialeOpened': {
+        case 'filialeOpened':
+        case 'citySwitched': {
           audio.play('milestone');
           haptic(hap, 50);
-          toast(`Filiale in ${cityFor(e.count).name} eröffnet: +${e.stars} ${e.stars === 1 ? 'Filialstern' : 'Filialsterne'}`, 'gold');
+          const where = CITY_BY_ID[e.city].name;
+          const stars = e.stars > 0 ? ` · +${e.stars} ${e.stars === 1 ? 'Filialstern' : 'Filialsterne'}` : '';
+          toast(`${e.type === 'filialeOpened' ? `Filiale in ${where} eröffnet` : `Willkommen zurück in ${where}`}${stars}`, 'gold');
           setBump((b) => b + 1);
           break;
         }

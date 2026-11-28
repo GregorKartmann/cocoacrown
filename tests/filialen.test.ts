@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CITIES, FILIALE, STAR_BONUSES, cityBonus, cityFactor, cityFor, cityGrade, starFactor, starValue } from '../src/config/filialen';
+import { CITIES, FILIALE, STAR_BONUSES, cityBonus, cityFactor, cityGrade, crownsForNextStar, currentCity, starFactor, starValue, starsFor, syncStars } from '../src/config/filialen';
 import { MASTER, masterCost } from '../src/config/master';
 import { RESEARCH } from '../src/config/research';
 import { D } from '../src/core/num';
 import { checksum, decodeSave, encodeSave, toPlain } from '../src/save/serialize';
-import { buyStarBonus, filialeReady, openFiliale, sellBrand, starsOnOpening, unlockFloor } from '../src/sim/actions';
+import { buyStarBonus, filialeReady, openFiliale, sellBrand, switchCity, unlockFloor } from '../src/sim/actions';
 import { claimAchievement } from '../src/sim/goals';
 import { crownsAvailable, liftStats, shipStats, analyzeFlow } from '../src/sim/formulas';
 import { advanceResearch, masterRank, startMaster, startResearch, whyNotMaster } from '../src/sim/research';
@@ -28,38 +28,84 @@ function completeLab(s: GameState) {
 }
 
 describe('Filialen', () => {
-  it('öffnen erst mit der 10. Etage; ein Stern je 250 Kronen', () => {
+  it('öffnen erst mit der 10. Etage; Sterne wachsen mit der Wurzel der Kronen', () => {
     const s = newGame();
     expect(filialeReady(s)).toBe(false);
-    expect(openFiliale(s)).toBe(0);
-    expect(s.filialen.count).toBe(0);
-    const t = tenFloors(2100);
-    expect(filialeReady(t)).toBe(true);
-    expect(starsOnOpening(t)).toBe(Math.floor((2100 + crownsAvailable(t)) / FILIALE.crownsPerStar));
+    expect(openFiliale(s)).toBeNull();
+    expect(s.filialen.opened).toEqual(['stammhaus']);
+    expect(filialeReady(tenFloors(2100))).toBe(true);
+    expect([0, 31, 32, 2000, 8000, 279500].map(starsFor)).toEqual([0, 0, 1, 8, 16, 94]);
   });
 
-  it('Umzug: Geld, Etagen, Kronen, Schatzkammer neu; Sterne, Erfolge, Rekorde bleiben', () => {
+  it('Sterne kommen aus den Kronen der Stadt, sobald Etage 10 einmal stand', () => {
+    const s = newGame();
+    s.prestige.crowns = 2000;
+    expect(syncStars(s)).toBe(0); // Filialen not open yet
+    s.stats.maxFloors = 10;
+    expect(syncStars(s)).toBe(8);
+    expect(syncStars(s)).toBe(0);
+    s.prestige.crowns = 2600;
+    expect(syncStars(s)).toBe(1);
+    expect(s.filialen).toMatchObject({ stars: 9, earned: 9, starsGiven: { stammhaus: 9 } });
+    expect(crownsForNextStar(s)).toBe(Math.ceil(100 * FILIALE.crownsPerStarSquared));
+  });
+
+  it('Eröffnen: neue Stadt bei null, die alte pausiert mit allem', () => {
     const s = tenFloors(2100);
     s.prestige.treasury = { startkapital: 3 };
     s.prestige.spent = 40;
     s.goals.claimed = ['floor_10'];
     s.stats.totalEarned = D(1e22);
     s.prestige.runStartEarned = D(1e22);
-    const stars = openFiliale(s);
-    expect(stars).toBe(8);
-    expect(s.filialen).toMatchObject({ count: 1, stars: 8, earned: 8 });
+    const money = s.money;
+    expect(openFiliale(s)).toBe('bruessel');
+    expect(s.filialen).toMatchObject({ count: 1, opened: ['stammhaus', 'bruessel'], current: 'bruessel', stars: 8, earned: 8 });
     expect(s.filialen.startEarned.eq(1e22)).toBe(true);
-    expect(s.prestige.crowns).toBe(0);
-    expect(s.prestige.spent).toBe(0);
-    expect(s.prestige.treasury).toEqual({});
-    expect(s.prestige.runs).toBe(12);
+    expect(s.prestige).toMatchObject({ crowns: 0, spent: 0, treasury: {}, runs: 12 });
     expect(s.floors.filter((f) => f.unlocked).length).toBe(1);
     expect(s.money.lt(1e6)).toBe(true);
+    const home = s.filialen.saved.stammhaus!;
+    expect(home.crowns).toBe(2100);
+    expect(home.treasury).toEqual({ startkapital: 3 });
+    expect(home.floors.filter((f) => f.unlocked).length).toBe(10);
+    expect(home.money.eq(money)).toBe(true);
     expect(s.goals.claimed).toEqual(['floor_10']);
     expect(s.stats.records.maxCrowns).toBe(2100);
     expect(s.stats.records.treasuryRanks).toBe(3);
-    expect(cityFor(s.filialen.count).id).toBe('bruessel');
+    expect(currentCity(s).id).toBe('bruessel');
     expect(starFactor(s)).toBeCloseTo(1.4, 9);
+  });
+
+  it('Zurückwechseln: die Stadt macht genau dort weiter, nichts lief im Hintergrund', () => {
+    const s = tenFloors(2100);
+    s.floors[3].level = 77;
+    s.stats.totalEarned = D(1e21);
+    s.prestige.runStartEarned = D(5e20);
+    s.stats.playSeconds = 1000;
+    s.prestige.runStartPlay = 400;
+    const pendingHome = crownsAvailable(s);
+    openFiliale(s);
+    // play in Brüssel: earnings and time pass there only
+    s.stats.totalEarned = s.stats.totalEarned.add(1e12);
+    s.stats.playSeconds += 3600;
+    s.prestige.crowns = 40;
+    s.floors[0].level = 33;
+    expect(switchCity(s, 'stammhaus')).toBe(true);
+    expect(currentCity(s).id).toBe('stammhaus');
+    expect(s.floors[3].level).toBe(77);
+    expect(s.floors.filter((f) => f.unlocked).length).toBe(10);
+    expect(s.prestige.crowns).toBe(2100);
+    expect(s.stats.playSeconds - s.prestige.runStartPlay).toBe(600);
+    expect(crownsAvailable(s)).toBe(pendingHome);
+    // and Brüssel waits as it was
+    const br = s.filialen.saved.bruessel!;
+    expect(br.crowns).toBe(40);
+    expect(br.floors[0].level).toBe(33);
+    expect(switchCity(s, 'bruessel')).toBe(true);
+    expect(s.floors[0].level).toBe(33);
+    expect(s.prestige.crowns).toBe(40);
+    expect(switchCity(s, 'bruessel')).toBe(false);
+    expect(switchCity(s, 'wien')).toBe(false);
   });
 
   it('Kronen zählen in der neuen Stadt von vorn, mit Kronenprägung mehr', () => {
@@ -68,7 +114,6 @@ describe('Filialen', () => {
     s.prestige.runStartEarned = D(1e22);
     openFiliale(s);
     expect(crownsAvailable(s)).toBe(0);
-    // the first ~1e9 € in Brüssel give the same crowns as in a fresh game
     s.stats.totalEarned = s.stats.totalEarned.add(1e9);
     const fresh = newGame();
     fresh.stats.totalEarned = D(1e9);
@@ -107,7 +152,7 @@ describe('Filialen', () => {
     expect(s.filialen.stars).toBe(before);
   });
 
-  it('Belegschaft und Rezeptarchiv bestimmen, was mitzieht', () => {
+  it('Belegschaft und Rezeptarchiv bestimmen, was in die neue Stadt mitkommt', () => {
     const s = tenFloors(2000);
     for (let i = 0; i < 10; i++) giveManager(s, 'floor', `f${i}` as never, 'speed', i % 4);
     giveManager(s, 'lift', 'lift');
@@ -121,32 +166,50 @@ describe('Filialen', () => {
     expect(s.hires.floor + s.hires.lift + s.hires.ship).toBe(4);
     for (const n of RESEARCH) expect(s.research.ranks[n.id]).toBe(Math.floor(n.maxRank / 3));
     expect(s.stats.records.labBranches).toBe(4);
+    // the Stammhaus keeps all of its managers and its whole lab
+    const home = s.filialen.saved.stammhaus!;
+    expect(home.managers.length).toBe(11);
+    expect(RESEARCH.every((n) => home.ranks[n.id] === n.maxRank)).toBe(true);
+    const ids = new Set([...home.managers, ...s.managers].map((m) => m.id));
+    expect(ids.size).toBe(15);
   });
 
-  it('ohne Boni bleibt kein Manager und kein Forschungsrang, laufende Forschung wird erstattet', () => {
+  it('ohne Boni startet die neue Stadt ohne Manager und Forschung; die laufende Forschung pausiert mit ihrer Stadt', () => {
     const s = tenFloors(2000);
     giveManager(s, 'floor', 'f0');
     s.research.open = true;
     s.research.points = 5;
     expect(startResearch(s, 'schnellere_zyklen')).toBe(true);
-    const left = s.research.points;
     openFiliale(s);
     expect(s.managers.length).toBe(0);
     expect(s.research.active).toBeNull();
-    expect(s.research.points).toBe(left + RESEARCH[0].cost[0]);
     expect(Object.values(s.research.ranks).every((r) => r === 0)).toBe(true);
     expect(s.research.open).toBe(true);
+    switchCity(s, 'stammhaus');
+    expect(s.research.active?.id).toBe('schnellere_zyklen');
+    expect(s.managers.length).toBe(1);
   });
 
-  it('Städte: Stammhaus, Brüssel, Zürich, Wien, dann wieder Brüssel', () => {
-    expect([0, 1, 2, 3, 4, 5].map((n) => cityFor(n).id)).toEqual(['stammhaus', 'bruessel', 'zuerich', 'wien', 'bruessel', 'zuerich']);
+  it('vier Städte: danach gibt es keine neue mehr', () => {
+    const s = tenFloors(2000);
+    s.prestige.crowns = 5000;
+    for (const id of ['bruessel', 'zuerich', 'wien']) {
+      for (let i = 1; i < 10; i++) unlockFloor(s, i);
+      expect(openFiliale(s)).toBe(id);
+      s.money = D(1e30);
+      s.prestige.crowns = 5000;
+    }
+    for (let i = 1; i < 10; i++) unlockFloor(s, i);
+    expect(filialeReady(s)).toBe(false);
+    expect(openFiliale(s)).toBeNull();
+    expect(s.filialen.opened).toEqual(['stammhaus', 'bruessel', 'zuerich', 'wien']);
     for (const c of CITIES) {
       expect(c.map[0]).toBeGreaterThan(0.05);
       expect(c.map[0]).toBeLessThan(0.95);
     }
   });
 
-  it('Erfolge für Kronen, Labor und Schatzkammer überstehen den Umzug', () => {
+  it('Erfolge für Kronen, Labor und Schatzkammer überstehen den Wechsel', () => {
     const s = tenFloors(1600);
     completeLab(s);
     s.prestige.treasury = { startkapital: 5, startetagen: 5, startaufzug: 5, startlager: 5, startmanager: 2, offline_zeit: 2 };
@@ -265,34 +328,82 @@ describe('Filialbonus (0.11.1)', () => {
 
   it('kleiner Vorteil: höchstens +30 % aus drei anderen Städten; Rückkehr zählt den besseren Ausbau', () => {
     const s = newGame();
-    s.filialen.count = 4; // back in Brüssel
+    s.filialen.opened = ['stammhaus', 'bruessel', 'zuerich', 'wien'];
+    s.filialen.current = 'bruessel';
     s.filialen.cities = { stammhaus: 1, bruessel: 1, zuerich: 1, wien: 1 };
-    expect(cityFor(4).id).toBe('bruessel');
     expect(cityFactor(s)).toBeCloseTo(1 + 3 * FILIALE.cityBonusMax, 9);
-    // leave Brüssel again with less: the better grade stays
+    // a city keeps its best grade when it is left again with less
     const t = tenFloors(2000);
-    t.filialen.count = 4;
-    t.filialen.cities = { bruessel: 0.9 };
-    setLevels(t, [100, 100, 100, 50, 50, 50, 50, 50, 10, 5]);
+    setLevels(t, [100, 100, 100, 100, 100, 100, 100, 100, 100, 90]);
     t.stats.totalEarned = D(1e21);
     openFiliale(t);
-    expect(t.filialen.cities.bruessel).toBe(0.9);
-    expect(cityFor(t.filialen.count).id).toBe('zuerich');
+    expect(t.filialen.cities.stammhaus).toBeCloseTo(0.99, 9);
+    switchCity(t, 'stammhaus');
+    t.floors[9].level = 20;
+    switchCity(t, 'bruessel');
+    expect(t.filialen.cities.stammhaus).toBeCloseTo(0.99, 9);
+    // and improves it when it is built further
+    switchCity(t, 'stammhaus');
+    t.floors[9].level = 100;
+    switchCity(t, 'bruessel');
+    expect(t.filialen.cities.stammhaus).toBe(1);
   });
 
-  it('Spielstand v9 → v10: schon verlassene Städte zählen mit 70 %', () => {
+  it('Spielstand v9 → v10 → v11: schon verlassene Städte zählen mit 70 %', () => {
     const s = newGame();
-    s.filialen.count = 2;
     const plain = toPlain(s) as Record<string, unknown>;
-    const f = { ...(plain.filialen as Record<string, unknown>) };
-    delete f.cities;
-    plain.filialen = f;
+    plain.filialen = { count: 2, stars: 3, earned: 16, ranks: { kronenpraegung: 1 }, startEarned: '0' };
     plain.version = 9;
     const data = JSON.stringify(plain);
     const back = decodeSave({ format: 'cocoa-crown-save', version: 9, savedAt: 1, checksum: checksum(data), data });
     expect(back.filialen.cities).toEqual({ stammhaus: 0.7, bruessel: 0.7 });
+    expect(back.filialen.opened).toEqual(['stammhaus', 'bruessel', 'zuerich']);
+    expect(back.filialen.current).toBe('zuerich');
     expect(cityFactor(back)).toBeCloseTo(1 + 2 * cityBonus(0.7), 9);
     const again = decodeSave(encodeSave(back));
     expect(again.filialen.cities).toEqual(back.filialen.cities);
+  });
+});
+
+describe('Spielstand v11 (eigene Fabrik je Stadt)', () => {
+  it('rechnet alte Sterne mit der Wurzel neu und kauft Boni günstigste zuerst nach', () => {
+    const s = newGame();
+    const plain = toPlain(s) as Record<string, unknown>;
+    // like the 0.11 save from the report: 1.118 stars from the Stammhaus, all bonuses bought
+    const ranks = Object.fromEntries(STAR_BONUSES.map((b) => [b.id, b.costs.length]));
+    plain.filialen = { count: 1, stars: 1004, earned: 1118, ranks, startEarned: '0', cities: { stammhaus: 0.7 } };
+    plain.version = 10;
+    const data = JSON.stringify(plain);
+    const back = decodeSave({ format: 'cocoa-crown-save', version: 10, savedAt: 1, checksum: checksum(data), data });
+    const f = back.filialen;
+    expect(f.earned).toBe(94);
+    expect(f.starsGiven).toEqual({ stammhaus: 94 });
+    expect(f.current).toBe('bruessel');
+    expect(f.opened).toEqual(['stammhaus', 'bruessel']);
+    const spent = STAR_BONUSES.reduce((a, b) => a + b.costs.slice(0, f.ranks[b.id] ?? 0).reduce((x, y) => x + y, 0), 0);
+    expect(spent + f.stars).toBe(94);
+    expect(spent).toBeGreaterThan(80);
+    // the Stammhaus has no factory from that save: switching there starts it fresh
+    expect(f.saved.stammhaus).toBeUndefined();
+    expect(switchCity(back, 'stammhaus')).toBe(true);
+    expect(back.floors.filter((x) => x.unlocked).length).toBe(1);
+  });
+
+  it('Speichern und Laden behält pausierte Städte vollständig', () => {
+    const s = tenFloors(2000);
+    s.floors[5].level = 66;
+    giveManager(s, 'floor', 'f2', 'price', 3);
+    s.stats.totalEarned = D(1e21);
+    openFiliale(s);
+    const again = decodeSave(encodeSave(s));
+    const home = again.filialen.saved.stammhaus!;
+    expect(home.floors[5].level).toBe(66);
+    expect(home.managers.length).toBe(1);
+    expect(home.crowns).toBe(2000);
+    expect(home.earned.eq(s.filialen.saved.stammhaus!.earned)).toBe(true);
+    expect(again.filialen.current).toBe('bruessel');
+    switchCity(again, 'stammhaus');
+    expect(again.floors[5].level).toBe(66);
+    expect(again.managers[0].bonus).toBe('price');
   });
 });

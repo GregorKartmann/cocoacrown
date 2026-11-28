@@ -24,14 +24,13 @@ import {
   crownsMissingFor,
 } from './formulas';
 import { freshFloors, freshLift, freshShip } from './init';
-import { POINTS, R, addResearchPoints, checkLabOpen, labTotals } from './research';
-import { FILIALE, cityFor, cityGrade, starCost, starValue, type StarBonusId } from '../config/filialen';
-import { isMaster } from '../config/master';
-import { RESEARCH, RESEARCH_BY_ID } from '../config/research';
+import { POINTS, R, addResearchPoints, checkLabOpen, checkMasterOpen, labTotals } from './research';
+import { FILIALE, cityGrade, nextNewCity, starCost, starValue, syncStars, type CityId, type StarBonusId } from '../config/filialen';
+import { RESEARCH } from '../config/research';
 import { updateRecords } from './goals';
 import { scheduleGolden } from './sim';
 import { nextRandom, randomInt, weightedPick } from './rng';
-import type { BuyMode, GameState, Manager, ManagerCategory, SimContext, StationId } from './types';
+import type { BuyMode, CitySave, GameState, Manager, ManagerCategory, SimContext, StationId } from './types';
 
 /* ------------------------------------------------------------------------- */
 /* Upgrades                                                                   */
@@ -154,7 +153,7 @@ export function categoryOf(station: StationId): ManagerCategory {
   return station === 'lift' ? 'lift' : station === 'ship' ? 'ship' : 'floor';
 }
 
-function setStationManager(s: GameState, station: StationId, id: string | null): void {
+export function setStationManager(s: GameState, station: StationId, id: string | null): void {
   if (station === 'lift') s.lift.managerId = id;
   else if (station === 'ship') s.ship.managerId = id;
   else s.floors[floorIndex(station)].managerId = id;
@@ -297,92 +296,154 @@ export function sellBrand(s: GameState): number {
   s.boosts = [];
   s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
   applyRunStart(s);
+  syncStars(s);
   return gained;
 }
 
 /* ------------------------------------------------------------------------- */
-/* Filialen (0.11.0)                                                          */
+/* Filialen (0.11.0, own factory per city since 0.12.0)                      */
 /* ------------------------------------------------------------------------- */
 
-/** A new Filiale can open once the 10th floor stands in the current run. */
+/** A new Filiale can open once the 10th floor stands in the current run (and a city is left). */
 export function filialeReady(s: GameState): boolean {
-  return !!s.floors[FILIALE.unlockFloor]?.unlocked;
+  return !!s.floors[FILIALE.unlockFloor]?.unlocked && nextNewCity(s) !== null;
 }
 
-/** Stars the opening would give right now (crowns owned plus a last sale). */
-export function starsOnOpening(s: GameState): number {
-  return Math.floor((s.prestige.crowns + crownsAvailable(s)) / FILIALE.crownsPerStar);
-}
-
-/**
- * Moves the manufactory to the next city: a last brand sale, then money,
- * floors, crowns, treasury and research (minus the Rezeptarchiv share) start
- * over. Achievements, records, Meisterrezepte, Ruf and the stars stay.
- */
-export function openFiliale(s: GameState): number {
-  if (!filialeReady(s)) return 0;
-  // the Ausbaugrad is taken before the last brand sale clears the floors
-  const grade = cityGrade(s);
-  if (crownsAvailable(s) >= 1) sellBrand(s);
-  const stars = Math.floor(s.prestige.crowns / FILIALE.crownsPerStar);
+/** Crowns, lab and treasury differ per city: the achievements keep the best values. */
+function noteCityRecords(s: GameState): void {
   const r = s.stats.records;
   r.maxCrowns = Math.max(r.maxCrowns, s.prestige.crowns);
   const lab = labTotals(s);
   r.labRanks = Math.max(r.labRanks, lab.ranks);
   r.labBranches = Math.max(r.labBranches, lab.branches);
   r.treasuryRanks = Math.max(r.treasuryRanks, Object.values(s.prestige.treasury).reduce((a, n) => a + (n ?? 0), 0));
+}
 
+/** Puts the running city on hold: its factory is stored as it is, its Ausbaugrad counts for the Filialbonus. */
+function stashCity(s: GameState): void {
   const f = s.filialen;
-  // the city stays on the map and keeps delivering: its best Ausbaugrad counts
-  const leaving = cityFor(f.count).id;
-  f.cities[leaving] = Math.max(f.cities[leaving] ?? 0, grade);
-  f.stars += stars;
-  f.earned += stars;
-  f.count += 1;
-  f.startEarned = s.stats.totalEarned;
+  const here = f.current;
+  f.cities[here] = Math.max(f.cities[here] ?? 0, cityGrade(s));
+  noteCityRecords(s);
+  for (const m of s.managers) {
+    m.skillActive = 0;
+    m.skillCooldown = 0;
+  }
+  f.saved[here] = {
+    money: s.money,
+    floors: s.floors,
+    lift: s.lift,
+    ship: s.ship,
+    managers: s.managers,
+    hires: { ...s.hires },
+    crowns: s.prestige.crowns,
+    spent: s.prestige.spent,
+    treasury: { ...s.prestige.treasury },
+    earned: dmax(D(0), s.stats.totalEarned.sub(f.startEarned)),
+    runEarned: dmax(D(0), s.stats.totalEarned.sub(s.prestige.runStartEarned)),
+    runPlay: Math.max(0, s.stats.playSeconds - s.prestige.runStartPlay),
+    ranks: { ...s.research.ranks },
+    active: s.research.active ? { ...s.research.active } : null,
+  };
+}
 
+/** Continues a paused city exactly where it was left (its clocks shift past the pause). */
+function restoreCity(s: GameState, c: CitySave): void {
+  s.money = c.money;
+  s.floors = c.floors;
+  s.lift = c.lift;
+  s.ship = c.ship;
+  s.managers = c.managers;
+  s.hires = { ...c.hires };
+  s.prestige.crowns = c.crowns;
+  s.prestige.spent = c.spent;
+  s.prestige.treasury = { ...c.treasury };
+  s.filialen.startEarned = s.stats.totalEarned.sub(c.earned);
+  s.prestige.runStartEarned = s.stats.totalEarned.sub(c.runEarned);
+  s.prestige.runStartPlay = s.stats.playSeconds - c.runPlay;
+  s.research.ranks = { ...c.ranks };
+  s.research.active = c.active ? { ...c.active } : null;
+}
+
+/**
+ * A city from scratch: start money, fresh floors, no crowns or treasury. The
+ * Rezeptarchiv's share of the lab and the best managers (Erfahrene
+ * Belegschaft, as new colleagues) come along from the city just left.
+ */
+function freshCity(s: GameState): void {
+  const keep = starValue(s, 'rezeptarchiv');
+  const ranks = { ...s.research.ranks };
+  for (const n of RESEARCH) ranks[n.id] = Math.floor((s.research.ranks[n.id] ?? 0) * keep + 1e-9);
+  const take = Math.round(starValue(s, 'belegschaft'));
+  const best = [...s.managers].sort((a, b) => b.rarity - a.rarity).slice(0, take);
+  const stay: StationId[] = ['f0', 'lift', 'ship'];
+  s.managers = best.map((m) => {
+    const station = m.assignedTo ?? m.home;
+    return {
+      ...m,
+      look: { ...m.look },
+      id: `m${s.nextManagerId++}`,
+      assignedTo: station && stay.includes(station) ? station : null,
+      home: station && !stay.includes(station) ? station : null,
+      skillActive: 0,
+      skillCooldown: 0,
+    };
+  });
+  s.hires = { floor: 0, lift: 0, ship: 0 };
+  for (const m of s.managers) s.hires[m.category] += 1;
   const p = s.prestige;
   p.crowns = 0;
   p.spent = 0;
   p.treasury = {};
   p.runStartEarned = s.stats.totalEarned;
   p.runStartPlay = s.stats.playSeconds;
-
-  // research: a running lab rank is refunded, the archive keeps a share
-  const act = s.research.active;
-  if (act && !isMaster(act.id)) {
-    s.research.points += RESEARCH_BY_ID[act.id].cost[s.research.ranks[act.id]] ?? 0;
-    s.research.active = null;
-  }
-  const keep = starValue(s, 'rezeptarchiv');
-  for (const n of RESEARCH) s.research.ranks[n.id] = Math.floor(s.research.ranks[n.id] * keep + 1e-9);
-
-  // the best managers move along (Erfahrene Belegschaft), the others stay behind
-  const take = Math.round(starValue(s, 'belegschaft'));
-  const kept = [...s.managers].sort((a, b) => b.rarity - a.rarity).slice(0, take);
-  s.managers = s.managers.filter((m) => kept.includes(m));
-  s.hires = { floor: 0, lift: 0, ship: 0 };
-  for (const m of s.managers) {
-    s.hires[m.category] += 1;
-    if (m.assignedTo && m.assignedTo !== 'f0' && m.assignedTo !== 'lift' && m.assignedTo !== 'ship') {
-      m.home = m.assignedTo;
-      m.assignedTo = null;
-    }
-    m.skillActive = 0;
-    m.skillCooldown = 0;
-  }
-
-  contractsOnBrandSale(s);
+  s.filialen.startEarned = s.stats.totalEarned;
+  s.research.ranks = ranks;
+  s.research.active = null;
   s.money = D(BALANCE.startMoney);
   s.floors = freshFloors();
   s.lift = freshLift();
   s.ship = freshShip();
   for (const m of s.managers) if (m.assignedTo) setStationManager(s, m.assignedTo, m.id);
+  applyRunStart(s);
+}
+
+function afterCityChange(s: GameState): void {
   s.boosts = [];
   s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
-  applyRunStart(s);
   updateRecords(s);
-  return stars;
+  checkMasterOpen(s);
+  syncStars(s);
+}
+
+/** Opens the next city (Etage 10 has to stand); the city left behind pauses as it is. */
+export function openFiliale(s: GameState): CityId | null {
+  if (!filialeReady(s)) return null;
+  const next = nextNewCity(s)!;
+  syncStars(s);
+  stashCity(s);
+  const f = s.filialen;
+  f.opened.push(next.id);
+  f.count = f.opened.length - 1;
+  f.current = next.id;
+  freshCity(s);
+  afterCityChange(s);
+  return next.id;
+}
+
+/** Switches to a city opened before: it continues where it was left, the current one pauses. */
+export function switchCity(s: GameState, id: CityId): boolean {
+  const f = s.filialen;
+  if (id === f.current || !f.opened.includes(id)) return false;
+  syncStars(s);
+  stashCity(s);
+  f.current = id;
+  const save = f.saved[id];
+  delete f.saved[id];
+  if (save) restoreCity(s, save);
+  else freshCity(s); // a city from an old save without a factory of its own
+  afterCityChange(s);
+  return true;
 }
 
 /** Buys the next rank of a star bonus. */
