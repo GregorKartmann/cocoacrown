@@ -16,8 +16,9 @@ import type { FilialenState, FloorState, GameState, LiftState, PrestigeState, Re
  * v7: Etagen 9 und 10 (Skulpturen-Atelier, Schokoladen-Galerie).
  * v8: Meilensteine (stats.records for the Platin/Diamant achievements).
  * v9: Filialen, Meisterrezepte (research.master), more records.
+ * v10: Filialbonus (filialen.cities: Ausbaugrad of the cities left behind).
  */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export function defaultSettings(): Settings {
   return { notation: 'short', sound: true, music: true, haptics: true, buyMode: 1, winterDecor: true };
@@ -88,7 +89,7 @@ export function defaultRecords(): Records {
 }
 
 export function defaultFilialen(): FilialenState {
-  return { count: 0, stars: 0, earned: 0, ranks: {}, startEarned: D(0) };
+  return { count: 0, stars: 0, earned: 0, ranks: {}, startEarned: D(0), cities: {} };
 }
 
 export function defaultPrestige(): PrestigeState {

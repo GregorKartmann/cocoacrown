@@ -2,7 +2,7 @@ import { BALANCE } from '../config/balance';
 import { D, deser, ser } from '../core/num';
 import { SAVE_VERSION, defaultFilialen, defaultRecords, defaultSettings } from '../sim/init';
 import { MASTER_IDS, type MasterId } from '../config/master';
-import { STAR_BONUSES } from '../config/filialen';
+import { CITIES, STAR_BONUSES } from '../config/filialen';
 import type { BuyMode, ContractOffer, ContractsState, FilialenState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, StationId, VanPhase, WinterState } from '../sim/types';
 import { migrate } from './migrations';
 import { RESEARCH_BY_ID, RESEARCH_IDS, type ResearchId } from '../config/research';
@@ -66,7 +66,7 @@ export function toPlain(s: GameState): Record<string, unknown> {
         : null,
     },
     research: { ...s.research, ranks: { ...s.research.ranks }, master: { ...s.research.master }, active: s.research.active ? { ...s.research.active } : null },
-    filialen: { ...s.filialen, ranks: { ...s.filialen.ranks }, startEarned: ser(s.filialen.startEarned) },
+    filialen: { ...s.filialen, ranks: { ...s.filialen.ranks }, cities: { ...s.filialen.cities }, startEarned: ser(s.filialen.startEarned) },
     goals: { claimed: [...s.goals.claimed] },
     rewards: { ...s.rewards },
     daily: {
@@ -469,6 +469,11 @@ function decodeFilialen(v: unknown): FilialenState {
     if (r !== undefined) f.ranks[b.id] = int(r, `filialen.${b.id}`, 0, b.costs.length);
   }
   f.startEarned = o.startEarned === undefined ? D(0) : dec(o.startEarned, 'filialen.startEarned');
+  const cities = o.cities && typeof o.cities === 'object' && !Array.isArray(o.cities) ? (o.cities as Obj) : {};
+  for (const c of CITIES) {
+    const g = cities[c.id];
+    if (typeof g === 'number' && Number.isFinite(g)) f.cities[c.id] = Math.max(0, Math.min(1, g));
+  }
   return f;
 }
 

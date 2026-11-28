@@ -40,6 +40,10 @@ export const FILIALE = {
   starIncome: 0.05,
   /** … in full up to this many stars, beyond that it grows with the square root (like the crowns). */
   fullStarsUpTo: 20,
+  /** A city left behind adds up to this much income (at Ausbaugrad 100 %), growing with the square of the grade. */
+  cityBonusMax: 0.1,
+  /** Each floor counts up to this level for the Ausbaugrad. */
+  cityLevelCap: 100,
 };
 
 export type StarBonusId = 'kronenpraegung' | 'gruenderkapital' | 'belegschaft' | 'lieferflotte' | 'rezeptarchiv';
@@ -135,6 +139,30 @@ export function bonusStars(earned: number): number {
 /** Income factor of all stars ever earned. */
 export function starFactor(s: GameState): number {
   return 1 + FILIALE.starIncome * bonusStars(s.filialen.earned);
+}
+
+/**
+ * Ausbaugrad of the running factory (0..1): every one of the ten floors
+ * counts with its level up to 100 – unbuilt floors count 0.
+ */
+export function cityGrade(s: GameState): number {
+  let sum = 0;
+  for (const f of s.floors) if (f.unlocked) sum += Math.min(FILIALE.cityLevelCap, f.level);
+  return sum / (FILIALE.cityLevelCap * s.floors.length);
+}
+
+/** Income share a city left with this Ausbaugrad keeps delivering. */
+export function cityBonus(grade: number): number {
+  const g = Math.max(0, Math.min(1, grade));
+  return FILIALE.cityBonusMax * g * g;
+}
+
+/** Income factor of all cities left behind (the current one does not count). */
+export function cityFactor(s: GameState): number {
+  const here = cityFor(s.filialen.count).id;
+  let sum = 0;
+  for (const c of CITIES) if (c.id !== here) sum += cityBonus(s.filialen.cities[c.id] ?? 0);
+  return 1 + sum;
 }
 
 /** Capacity factor of lift and vans from the Lieferflotte bonus. */

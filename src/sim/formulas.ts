@@ -1,6 +1,6 @@
 import { BALANCE, type FloorDef, type Milestone, type LogisticsMilestone } from '../config/balance';
 import { D, Decimal, dmax } from '../core/num';
-import { fleetFactor, starFactor, starValue } from '../config/filialen';
+import { cityFactor, fleetFactor, starFactor, starValue } from '../config/filialen';
 import { R } from './research';
 import type { GameState, Manager, ManagerBonus, StationId } from './types';
 
@@ -246,7 +246,7 @@ export function shipStatsAt(s: GameState, level: number): ShipStats {
     perVan: capacity.div(vans),
     roundTrip,
     dispatchInterval: roundTrip / vans,
-    priceFactor: managerFactor(m, 'price') * crownFactor(s) * R.price(s) * starFactor(s),
+    priceFactor: managerFactor(m, 'price') * crownFactor(s) * R.price(s) * starFactor(s) * cityFactor(s),
     rate: capacity.div(roundTrip),
     speedFactor: speed,
   };

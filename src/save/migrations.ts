@@ -17,12 +17,15 @@
  *   7 – floors 9 and 10 appended, locked
  *   8 – stats.records (Meilensteine): level records taken from the current
  *       game, everything else starts at zero
+ *  10 – filialen.cities: cities already left (0.11.0 saves) count with an
+ *       Ausbaugrad of 70 %, about what the 10th floor stands at
  *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
  *       (the Meisterbuch opens at once if the lab is complete), records for
  *       crowns, lab and treasury taken from the current game
  */
 import { BALANCE } from '../config/balance';
 import { RESEARCH } from '../config/research';
+import { cityFor } from '../config/filialen';
 
 export type Migration = (data: Record<string, unknown>) => Record<string, unknown>;
 
@@ -67,6 +70,13 @@ export const MIGRATIONS: Record<number, Migration> = {
     stats.maxFloors = Math.max(1, open.length, reached5 ? 5 : 0);
     // daily state is created on load (time zone of this device)
     return { ...d, stats, goals: { claimed: [] }, rewards: { freeHires: 0, goldenBeans: 0 } };
+  },
+  9: (d) => {
+    const f = (d.filialen ?? {}) as Record<string, unknown>;
+    const count = typeof f.count === 'number' ? f.count : 0;
+    const cities: Record<string, number> = {};
+    for (let k = 0; k < count; k++) cities[cityFor(k).id] = 0.7;
+    return { ...d, filialen: { ...f, cities } };
   },
   8: (d) => {
     const research = (d.research ?? {}) as Record<string, unknown>;

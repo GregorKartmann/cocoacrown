@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CITIES, FILIALE, STAR_BONUSES, cityFor, starCost, starFactor, starRank, starValue, type City } from '../../config/filialen';
+import { CITIES, FILIALE, STAR_BONUSES, cityBonus, cityFactor, cityFor, cityGrade, starCost, starFactor, starRank, starValue, type City } from '../../config/filialen';
 import { formatMultiplier, formatNumber } from '../../core/format';
 import { artUrl } from '../../render/assets';
 import { crownsAvailable } from '../../sim/formulas';
@@ -42,6 +42,9 @@ export function FilialenPanel() {
     if (!ready) setConfirm(false);
   }, [ready]);
   const visited = (c: City) => CITIES.indexOf(c) <= Math.min(f.count, CITIES.length - 1);
+  const grade = cityGrade(s);
+  const pct = (x: number) => `${Math.round(x * 100)} %`;
+  const bonusPct = (x: number) => `+${(cityBonus(x) * 100).toFixed(1).replace('.', ',')} %`;
 
   return (
     <div className="filialen" data-testid="filialen-panel">
@@ -56,7 +59,10 @@ export function FilialenPanel() {
             >
               <img className="pin" src={artUrl('filialen/nadel')} alt="" draggable={false} />
               <img className="crest" src={artUrl(c.crest)} alt="" draggable={false} />
-              <small>{c.name}</small>
+              <small>
+                {c.name}
+                {c.id !== here.id && f.cities[c.id] !== undefined ? ` · ${pct(f.cities[c.id]!)}` : ''}
+              </small>
             </span>
           ))}
         </div>
@@ -74,11 +80,43 @@ export function FilialenPanel() {
         </span>
       </div>
 
+      <div className="fil-cities" data-testid="fil-cities">
+        <h3>Deine Städte</h3>
+        {CITIES.filter((c) => c.id === here.id || f.cities[c.id] !== undefined).map((c) => {
+          const g = c.id === here.id ? grade : f.cities[c.id]!;
+          return (
+            <div className={`fil-city ${c.id === here.id ? 'here' : ''}`} key={c.id} data-testid={`fil-city-${c.id}`}>
+              <img src={artUrl(c.crest)} alt="" draggable={false} />
+              <span className="fil-city-body">
+                <b>
+                  {c.name} <small>{c.id === here.id ? 'hier · Ausbau jetzt' : 'Ausbau beim Umzug'}</small>
+                </b>
+                <span className="bar gold">
+                  <i style={{ width: `${g * 100}%` }} />
+                </span>
+              </span>
+              <span className="fil-city-bonus">
+                {pct(g)}
+                <small>{c.id === here.id ? 'liefert erst nach dem Umzug' : `${bonusPct(g)} Einkommen`}</small>
+              </span>
+            </div>
+          );
+        })}
+        <p className="fil-hint">
+          Verlassene Städte liefern weiter: bis {pct(FILIALE.cityBonusMax)} Einkommen je Stadt, je nach Ausbau beim Umzug. Jede der zehn Etagen zählt bis Level{' '}
+          {FILIALE.cityLevelCap}. Kehrst du zurück, zählt der bessere Ausbau. Zusammen jetzt: <b>{formatMultiplier(cityFactor(s))}</b>
+        </p>
+      </div>
+
       <div className="fil-open">
         <h3>Nächste Filiale</h3>
         <CityCard city={next} label={`Filiale Nr. ${f.count + 1}`} />
         {ready ? (
           <>
+            <p data-testid="fil-leave">
+              {here.name} hinterlässt du mit <b>{pct(grade)}</b> Ausbau und liefert danach <b>{bonusPct(Math.max(grade, f.cities[here.id] ?? 0))}</b> Einkommen
+              {grade < 1 ? '. Mehr Level vor dem Umzug lohnen sich.' : '.'}
+            </p>
             <p>
               Eröffnen bringt <b>{stars}</b> {stars === 1 ? 'Filialstern' : 'Filialsterne'} (1 je {FILIALE.crownsPerStar} Kronen, deine{' '}
               {formatNumber(s.prestige.crowns + crownsAvailable(s), n, 0)} Kronen zählen
@@ -126,7 +164,7 @@ export function FilialenPanel() {
       </div>
       <p className="flavor">
         Beim Umzug beginnen Geld, Etagen, Kronen und Schatzkammer neu, die Forschung bis auf das Rezeptarchiv ebenfalls. Erfolge, Rekorde, Meisterrezepte, Ruf
-        und Filialsterne bleiben. In jeder Stadt zählen die Kronen wieder von vorn, die Kronen-Siegel für Etage 9 und 10 gelten neu.
+        und Filialsterne bleiben, und die alte Stadt liefert einen kleinen Teil weiter. In jeder Stadt zählen die Kronen wieder von vorn, die Kronen-Siegel für Etage 9 und 10 gelten neu.
       </p>
 
       {confirm && (
@@ -142,6 +180,9 @@ export function FilialenPanel() {
               <li>Neu beginnen: Geld, Etagen, Aufzug, Versand, Kronen, Schatzkammer</li>
               <li>{starValue(s, 'rezeptarchiv') > 0 ? STAR_BONUSES[4].text(starValue(s, 'rezeptarchiv')) : 'Die Forschung im Labor beginnt neu'}</li>
               <li>{starValue(s, 'belegschaft') > 0 ? STAR_BONUSES[2].text(starValue(s, 'belegschaft')) : 'Die Manager bleiben im Stammhaus'}</li>
+              <li>
+                {here.name} liefert weiter: {bonusPct(Math.max(grade, f.cities[here.id] ?? 0))} Einkommen ({pct(grade)} Ausbau)
+              </li>
               <li>Bleiben: Erfolge, Meisterrezepte, Ruf, Filialsterne</li>
             </ul>
             <button

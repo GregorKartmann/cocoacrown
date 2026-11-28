@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITIES, FILIALE, STAR_BONUSES, cityFor, starFactor, starValue } from '../src/config/filialen';
+import { CITIES, FILIALE, STAR_BONUSES, cityBonus, cityFactor, cityFor, cityGrade, starFactor, starValue } from '../src/config/filialen';
 import { MASTER, masterCost } from '../src/config/master';
 import { RESEARCH } from '../src/config/research';
 import { D } from '../src/core/num';
@@ -233,5 +233,66 @@ describe('Spielstand v9', () => {
     expect(again.filialen.startEarned.eq(s.filialen.startEarned)).toBe(true);
     expect(again.research.master.kuehlkette).toBe(4);
     expect(again.research.active?.id).toBe('doppelform');
+  });
+});
+
+describe('Filialbonus (0.11.1)', () => {
+  const setLevels = (s: GameState, lv: number[]) => lv.forEach((l, i) => (s.floors[i].level = l));
+
+  it('Ausbaugrad: zehn Etagen, jede zählt bis Level 100', () => {
+    const s = tenFloors(2000);
+    setLevels(s, [150, 120, 100, 100, 100, 100, 100, 100, 50, 10]);
+    expect(cityGrade(s)).toBeCloseTo(0.86, 9);
+    expect(cityBonus(0.86)).toBeCloseTo(FILIALE.cityBonusMax * 0.86 * 0.86, 9);
+    expect(cityBonus(1)).toBe(FILIALE.cityBonusMax);
+    expect(cityBonus(1.5)).toBe(FILIALE.cityBonusMax);
+    expect(cityGrade(newGame())).toBeCloseTo(0.001, 9);
+  });
+
+  it('die verlassene Stadt liefert weiter, die aktuelle nicht', () => {
+    const s = tenFloors(2000);
+    setLevels(s, [100, 100, 100, 100, 100, 100, 100, 100, 100, 100]);
+    expect(cityFactor(s)).toBe(1);
+    s.stats.totalEarned = D(1e21);
+    openFiliale(s);
+    expect(s.filialen.cities.stammhaus).toBe(1);
+    expect(cityFactor(s)).toBeCloseTo(1 + FILIALE.cityBonusMax, 9);
+    // it lands in the sale price
+    const before = analyzeFlow(s).priceFactor;
+    s.filialen.cities.stammhaus = 0;
+    expect(analyzeFlow(s).priceFactor).toBeLessThan(before);
+  });
+
+  it('kleiner Vorteil: höchstens +30 % aus drei anderen Städten; Rückkehr zählt den besseren Ausbau', () => {
+    const s = newGame();
+    s.filialen.count = 4; // back in Brüssel
+    s.filialen.cities = { stammhaus: 1, bruessel: 1, zuerich: 1, wien: 1 };
+    expect(cityFor(4).id).toBe('bruessel');
+    expect(cityFactor(s)).toBeCloseTo(1 + 3 * FILIALE.cityBonusMax, 9);
+    // leave Brüssel again with less: the better grade stays
+    const t = tenFloors(2000);
+    t.filialen.count = 4;
+    t.filialen.cities = { bruessel: 0.9 };
+    setLevels(t, [100, 100, 100, 50, 50, 50, 50, 50, 10, 5]);
+    t.stats.totalEarned = D(1e21);
+    openFiliale(t);
+    expect(t.filialen.cities.bruessel).toBe(0.9);
+    expect(cityFor(t.filialen.count).id).toBe('zuerich');
+  });
+
+  it('Spielstand v9 → v10: schon verlassene Städte zählen mit 70 %', () => {
+    const s = newGame();
+    s.filialen.count = 2;
+    const plain = toPlain(s) as Record<string, unknown>;
+    const f = { ...(plain.filialen as Record<string, unknown>) };
+    delete f.cities;
+    plain.filialen = f;
+    plain.version = 9;
+    const data = JSON.stringify(plain);
+    const back = decodeSave({ format: 'cocoa-crown-save', version: 9, savedAt: 1, checksum: checksum(data), data });
+    expect(back.filialen.cities).toEqual({ stammhaus: 0.7, bruessel: 0.7 });
+    expect(cityFactor(back)).toBeCloseTo(1 + 2 * cityBonus(0.7), 9);
+    const again = decodeSave(encodeSave(back));
+    expect(again.filialen.cities).toEqual(back.filialen.cities);
   });
 });

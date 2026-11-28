@@ -141,7 +141,7 @@ export function longCampaign(attentive: boolean, hours: number) {
   const st = s.stats;
   const stats = `Chargen ${st.batches}, Aufzugfahrten ${st.liftTrips}, Lieferfahrten ${st.vanTrips}, Fähigkeiten ${st.skillsUsed}, Bohnen ${st.goldenCaught}, Manager ${st.managersHired}, Verträge ${s.contracts.delivered}/${s.contracts.failed} (Ruf ${s.contracts.ruf}), Labor ${Object.values(s.research.ranks).reduce((x, y) => x + y, 0)}, bestes Etage-5-Tempo ${s.prestige.bestFloor5?.toFixed(0)} s, Umsatz ${st.totalEarned.toExponential(1)}`;
   const ach = ACHIEVEMENTS.map((a) => `${a.id} ${reachedAt[a.id] === undefined ? '–' : (reachedAt[a.id] / 3600).toFixed(1) + 'h'}`).join(' · ');
-  const fil = `Etage 10 je Stadt: ${cityF10.map((x) => (x / 3600).toFixed(1) + ' h').join(', ')}\n  Filialen: ${openings.join(' · ') || '–'}\n  Sterne ${s.filialen.earned}, Boni ${JSON.stringify(s.filialen.ranks)}, Meisterrezepte ${JSON.stringify(s.research.master)}`;
+  const fil = `Etage 10 je Stadt: ${cityF10.map((x) => (x / 3600).toFixed(1) + ' h').join(', ')}\n  Filialen: ${openings.join(' · ') || '–'}\n  Städte ${JSON.stringify(s.filialen.cities)}, Sterne ${s.filialen.earned}, Boni ${JSON.stringify(s.filialen.ranks)}, Meisterrezepte ${JSON.stringify(s.research.master)}`;
   return { runs, first, total, stats: `${stats}\n  ${fil}\n  Erfolge: ${ach}\n  Rekorde: ${JSON.stringify(s.stats.records)}` };
 }
 

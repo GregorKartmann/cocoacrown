@@ -25,7 +25,7 @@ import {
 } from './formulas';
 import { freshFloors, freshLift, freshShip } from './init';
 import { POINTS, R, addResearchPoints, checkLabOpen, labTotals } from './research';
-import { FILIALE, starCost, starValue, type StarBonusId } from '../config/filialen';
+import { FILIALE, cityFor, cityGrade, starCost, starValue, type StarBonusId } from '../config/filialen';
 import { isMaster } from '../config/master';
 import { RESEARCH, RESEARCH_BY_ID } from '../config/research';
 import { updateRecords } from './goals';
@@ -321,6 +321,8 @@ export function starsOnOpening(s: GameState): number {
  */
 export function openFiliale(s: GameState): number {
   if (!filialeReady(s)) return 0;
+  // the Ausbaugrad is taken before the last brand sale clears the floors
+  const grade = cityGrade(s);
   if (crownsAvailable(s) >= 1) sellBrand(s);
   const stars = Math.floor(s.prestige.crowns / FILIALE.crownsPerStar);
   const r = s.stats.records;
@@ -331,6 +333,9 @@ export function openFiliale(s: GameState): number {
   r.treasuryRanks = Math.max(r.treasuryRanks, Object.values(s.prestige.treasury).reduce((a, n) => a + (n ?? 0), 0));
 
   const f = s.filialen;
+  // the city stays on the map and keeps delivering: its best Ausbaugrad counts
+  const leaving = cityFor(f.count).id;
+  f.cities[leaving] = Math.max(f.cities[leaving] ?? 0, grade);
   f.stars += stars;
   f.earned += stars;
   f.count += 1;

@@ -4,7 +4,7 @@ import type { Notation } from '../core/format';
 import type { CustomerId } from '../config/contracts';
 import type { GoalReward } from '../config/goals';
 import type { TreasuryId } from '../config/treasury';
-import type { StarBonusId } from '../config/filialen';
+import type { CityId, StarBonusId } from '../config/filialen';
 import type { MasterId } from '../config/master';
 
 export type FloorStationId = 'f0' | 'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9';
@@ -232,6 +232,8 @@ export interface FilialenState {
   ranks: Partial<Record<StarBonusId, number>>;
   /** Lifetime earnings when the current city opened (crowns count from here). */
   startEarned: Decimal;
+  /** Best Ausbaugrad (0..1) each city was left with (0.11.1); other cities keep delivering. */
+  cities: Partial<Record<CityId, number>>;
 }
 
 export interface DailyGoalState {
