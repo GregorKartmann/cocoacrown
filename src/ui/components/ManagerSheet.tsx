@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { BALANCE } from '../../config/balance';
 import { BONUS_INFO, CATEGORY_NAMES, bonusTitle } from '../../config/content';
-import { formatMoney, formatMultiplier } from '../../core/format';
-import { categoryOf } from '../../sim/actions';
+import { formatDuration, formatMoney, formatMultiplier } from '../../core/format';
+import { categoryOf, readySkills } from '../../sim/actions';
 import { managerHireCost } from '../../sim/formulas';
 import type { Manager, ManagerCategory, StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
@@ -24,7 +24,7 @@ export function bonusLine(m: Manager): string {
   return `+${Math.round(r.passive * 100)} % ${BONUS_INFO[m.bonus].passive} · Fähigkeit: ${formatMultiplier(r.active)} für ${r.duration} s`;
 }
 
-function ManagerCard({ m, target, onAssign }: { m: Manager; target?: StationId; onAssign: (id: StationId | null) => void }) {
+function ManagerCard({ m, target, current, onAssign }: { m: Manager; target?: StationId; current?: boolean; onAssign: (id: StationId | null) => void }) {
   const store = useStore();
   const s = store.state;
   const r = BALANCE.managers.rarities[m.rarity];
@@ -32,10 +32,13 @@ function ManagerCard({ m, target, onAssign }: { m: Manager; target?: StationId; 
     m.category === 'floor' ? s.floors.map((f, i) => (f.unlocked ? (`f${i}` as StationId) : null)).filter((x): x is StationId => !!x) : [m.category];
   const assignTarget = target && categoryOf(target) === m.category ? target : stations.find((st) => !s.managers.some((x) => x.assignedTo === st)) ?? stations[0];
   return (
-    <div className="mgr-card">
+    <div className={`mgr-card${current ? ' current' : ''}`} data-testid={current ? 'mgr-current' : undefined}>
       <Portrait m={m} />
       <div className="info">
-        <div className="name">{m.name}</div>
+        <div className="name">
+          {m.name}
+          {current && <span className="mgr-active">aktiv</span>}
+        </div>
         <span className={`rarity r${m.rarity}`}>{r.name}</span> {bonusTitle(m.category, m.bonus)}
         <div>{bonusLine(m)}</div>
         <div style={{ color: 'var(--ink-soft)' }}>{m.assignedTo ? `Arbeitet: ${stationName(m.assignedTo)}` : 'Frei'}</div>
@@ -67,7 +70,15 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
   const n = s.settings.notation;
   const [cat, setCat] = useState<ManagerCategory>(target ? categoryOf(target) : 'floor');
   const cost = managerHireCost(s, cat);
-  const list = s.managers.filter((m) => m.category === cat).sort((a, b) => b.rarity - a.rarity || (a.assignedTo ? -1 : 1));
+  // the manager working at the station the sheet was opened for comes first (0.12.1)
+  const here = target && categoryOf(target) === cat ? target : undefined;
+  const rank = (m: Manager) => (here && m.assignedTo === here ? 0 : 1);
+  const list = s.managers
+    .filter((m) => m.category === cat)
+    .sort((a, b) => rank(a) - rank(b) || b.rarity - a.rarity || Number(!!b.assignedTo) - Number(!!a.assignedTo));
+  const ready = readySkills(s).length;
+  const working = s.managers.filter((m) => m.assignedTo);
+  const nextReady = working.length ? Math.min(...working.map((m) => (m.skillActive > 0 ? m.skillActive + m.skillCooldown : m.skillCooldown))) : 0;
   const total = BALANCE.managers.rarities.reduce((t, r) => t + r.weight, 0);
   const hireTarget: StationId | undefined =
     target && categoryOf(target) === cat
@@ -85,6 +96,19 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
 
   return (
     <Sheet title="Manager" sub={target ? `für ${stationName(target)}` : 'Automatisierung und Fähigkeiten'} icon={<IconManager size={40} />} onClose={onClose}>
+      {working.length > 0 && (
+        <div className="skill-all">
+          <span className="t">
+            <b>Alle Fähigkeiten</b>
+            {ready > 0
+              ? `${ready} ${ready === 1 ? 'Manager ist' : 'Manager sind'} bereit – alle auf einmal starten.`
+              : `Gerade keine bereit. Nächste in ${formatDuration(nextReady)}.`}
+          </span>
+          <button className="btn gold small" disabled={ready === 0} onClick={() => store.skillAll()} data-testid="skill-all">
+            Aktivieren{ready > 0 ? ` (${ready})` : ''}
+          </button>
+        </div>
+      )}
       <div className="tabs">
         {(['floor', 'lift', 'ship'] as ManagerCategory[]).map((c) => (
           <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>
@@ -121,10 +145,10 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
       </div>
       {list.length === 0 && <p className="flavor">Noch keine Manager in dieser Abteilung.</p>}
       {list.map((m) => (
-        <ManagerCard key={m.id} m={m} target={target} onAssign={(st) => store.assign(m.id, st)} />
+        <ManagerCard key={m.id} m={m} target={target} current={!!here && m.assignedTo === here} onAssign={(st) => store.assign(m.id, st)} />
       ))}
       <p className="flavor" style={{ marginTop: 12 }}>
-        Fähigkeiten aktivierst du auch direkt in der Spielwelt: Tippe auf das leuchtende Porträt an der Station. Danach braucht ein Manager {Math.round(BALANCE.managers.skillCooldown / 60)} Minuten Pause.
+        Fähigkeiten aktivierst du hier oben alle auf einmal oder einzeln direkt in der Spielwelt: Tippe auf das leuchtende Porträt an der Station. Danach braucht ein Manager {Math.round(BALANCE.managers.skillCooldown / 60)} Minuten Pause.
       </p>
     </Sheet>
   );

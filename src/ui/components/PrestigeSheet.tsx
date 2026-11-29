@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BALANCE } from '../../config/balance';
 import { formatDuration, formatMoney, formatMultiplier, formatNumber } from '../../core/format';
-import { crownFactorFor, crownStepStart, crownsAvailable, nextCrownAt, prestigeUnlocked } from '../../sim/formulas';
+import { cityEarned, crownFactorFor, crownStepStart, crownsAvailable, earningsToCrowns, earningsToNextCrown, nextCrownAt, prestigeUnlocked } from '../../sim/formulas';
 import type { GameState } from '../../sim/types';
 import { artUrl } from '../../render/assets';
 import { useGameVersion, useStore } from '../useGame';
@@ -9,7 +9,7 @@ import { IconCrown, IconLock } from '../icons';
 import { Sheet } from './Hud';
 import { TreasuryPanel } from './TreasuryPanel';
 import { FilialenPanel, StarIcon } from './FilialenPanel';
-import { STAR_BONUSES, filialenOpen, starCost } from '../../config/filialen';
+import { STAR_BONUSES, currentCity, filialenOpen, starCost } from '../../config/filialen';
 import { filialeReady } from '../../sim/actions';
 import { TREASURY } from '../../config/treasury';
 import { crownsFree, treasuryCost } from '../../sim/treasury';
@@ -58,6 +58,9 @@ export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initi
   const after = now + gain;
   const est = floor5Estimate(s, after);
   const managersKept = s.managers.length;
+  const multiCity = s.filialen.opened.length > 1;
+  const here = currentCity(s).name;
+  const nextGate = now < GATE_9 ? { floor: 9, crowns: GATE_9 } : now < GATE_10 ? { floor: 10, crowns: GATE_10 } : null;
 
   const tabs = (hasTreasury || hasFilialen) && (
     <div className={`tabs ${hasTreasury && hasFilialen ? '' : 'two'}`} role="tablist">
@@ -126,9 +129,18 @@ export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initi
           <div className="bar gold">
             <i style={{ width: `${nextCrownProgress(s) * 100}%` }} />
           </div>
-          <small>
-            Nächste Krone bei {formatMoney(nextCrownAt(s), n)} Gesamtumsatz (jetzt {formatMoney(s.stats.totalEarned, n)})
+          <small data-testid="next-crown">
+            Nächste Krone in noch {formatMoney(earningsToNextCrown(s), n)} Umsatz · {multiCity ? `${here} bisher` : 'bisher'}{' '}
+            {formatMoney(cityEarned(s, s.stats.totalEarned), n)}
           </small>
+          {nextGate && (
+            <small className="gate-hint" data-testid="gate-hint">
+              Etage {nextGate.floor}: {nextGate.crowns} Kronen{multiCity ? ` in ${here}` : ''} ·{' '}
+              {after >= nextGate.crowns
+                ? 'mit diesem Verkauf erreicht'
+                : `noch etwa ${formatMoney(earningsToCrowns(s, nextGate.crowns), n)} Umsatz, dann verkaufen`}
+            </small>
+          )}
         </div>
       </div>
 
@@ -183,7 +195,7 @@ export function PrestigeSheet({ onClose, initial }: { onClose: () => void; initi
       </div>
 
       <p className="flavor">
-        Kronen wachsen mit der Wurzel deines Gesamtumsatzes: Wer länger wartet, bekommt mehr – aber jede weitere Krone dauert länger. Ab 50 Kronen gilt die
+        Kronen wachsen mit der Wurzel deines Umsatzes{multiCity ? ` in ${here} (jede Stadt zählt von vorn)` : ''}: Wer länger wartet, bekommt mehr – aber jede weitere Krone dauert länger. Ab 50 Kronen gilt die
         sechste Wurzel. Bis 100 Kronen bringt jede Krone +10 % Einkommen, danach wächst der Bonus langsamer. Mit {GATE_9} Kronen öffnet sich Etage 9, mit{' '}
         {GATE_10} Kronen Etage 10. Gib Kronen in der Schatzkammer für Startboni aus; ihr Einkommensbonus und ihr Siegel für die Etagen bleiben dabei erhalten.
       </p>

@@ -30,6 +30,7 @@ export type UiEvent =
   | { type: 'quest'; reward: number }
   | { type: 'hire'; managerId: string }
   | { type: 'skill'; managerId: string; station: StationId }
+  | { type: 'skillAll'; count: number }
   | { type: 'tap'; station: StationId; result: A.TapResult }
   | { type: 'brandSold'; crowns: number }
   | { type: 'researchDone'; id: ResearchId | MasterId; rank: number }
@@ -387,6 +388,18 @@ export class GameStore {
     A.assignManager(this.state, managerId, station);
     this.persist(false);
     this.notify(true);
+  }
+
+  /** Fires every ready manager skill at once (0.12.1). */
+  skillAll(): number {
+    const started = A.activateAllSkills(this.state);
+    if (started.length) {
+      this.bumpDaily('activeManagerSkills', started.length);
+      this.emit({ type: 'skillAll', count: started.length });
+      this.persist(false);
+    }
+    this.notify(true);
+    return started.length;
   }
 
   skill(managerId: string): boolean {

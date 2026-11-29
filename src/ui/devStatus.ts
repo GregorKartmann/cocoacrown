@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.12.0 (Städte wechseln: jede Filiale behält ihre Fabrik)';
+export const APP_VERSION = '0.12.1 (Kronen-Anzeige je Stadt, alle Fähigkeiten, aktiver Manager oben)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

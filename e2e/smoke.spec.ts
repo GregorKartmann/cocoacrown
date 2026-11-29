@@ -356,3 +356,58 @@ test('Filialen, Meisterbuch und Alle abholen', async ({ page }) => {
   expect(claimed).toBeGreaterThanOrEqual(6);
   expect(errors).toEqual([]);
 });
+
+test('Manager: aktiver Manager oben, alle Fähigkeiten auf einmal; Kronen-Anzeige je Stadt', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  const ids = await page.evaluate(() => {
+    const cc = (window as unknown as { __cc: { store: any; give(v: number): void } }).__cc; // eslint-disable-line @typescript-eslint/no-explicit-any
+    cc.give(1e12);
+    for (let f = 1; f < 4; f++) cc.store.unlock(f);
+    const st = cc.store.state;
+    st.rewards.freeHires = 6;
+    const a = cc.store.hire('floor', 'f0');
+    const b = cc.store.hire('floor', 'f2');
+    const c = cc.store.hire('floor');
+    cc.store.hire('lift', 'lift');
+    // make the manager of Etage 3 the least rare, so it would sort last
+    for (const m of st.managers) m.rarity = m.id === b ? 0 : 3;
+    st.stats.totalEarned = st.stats.totalEarned.add(7.63e20);
+    st.prestige.runStartEarned = st.stats.totalEarned;
+    st.filialen.startEarned = st.stats.totalEarned;
+    cc.store.notify(true);
+    return { a, b, c };
+  });
+  // Etage 3's manager is listed first and marked
+  await page.getByTestId('nav-managers').click();
+  await expect(page.getByTestId('skill-all')).toContainText('Aktivieren (3)');
+  await page.keyboard.press('Escape');
+  const p = await positions(page);
+  await page.touchscreen.tap(p.f2badge.x, p.f2badge.y);
+  await page.getByRole('button', { name: 'Wechseln' }).click();
+  const first = page.locator('.mgr-card').first();
+  await expect(first).toHaveAttribute('data-testid', 'mgr-current');
+  await expect(first).toContainText('aktiv');
+  expect(await page.locator('[data-testid=mgr-current]').count()).toBe(1);
+  // all skills at once
+  await page.getByTestId('skill-all').click();
+  const active = await page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: { state: any } } }).__cc.store.state; // eslint-disable-line @typescript-eslint/no-explicit-any
+    return st.managers.filter((m: { skillActive: number }) => m.skillActive > 0).length;
+  });
+  expect(active).toBe(3);
+  await expect(page.getByTestId('skill-all')).toBeDisabled();
+  expect(ids.a).toBeTruthy();
+  await page.keyboard.press('Escape');
+  // crown progress shows what is still missing here, not the lifetime total
+  await page.evaluate(() => {
+    const cc = (window as unknown as { __cc: { store: any } }).__cc; // eslint-disable-line @typescript-eslint/no-explicit-any
+    cc.store.state.prestige.runs = 3;
+    cc.store.notify(true);
+  });
+  await page.getByTestId('crown-btn').click();
+  await expect(page.getByTestId('next-crown')).toContainText('Nächste Krone in noch 10 Mio. €');
+  await expect(page.getByTestId('gate-hint')).toContainText('Etage 9: 750 Kronen');
+  expect(errors).toEqual([]);
+});

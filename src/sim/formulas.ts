@@ -346,6 +346,28 @@ export function nextCrownAt(s: GameState): Decimal {
   return earningsForCrowns(crownsByEarnings(cityEarned(s, s.stats.totalEarned)) + 1).add(s.filialen.startEarned);
 }
 
+/**
+ * Earnings still needed in this city before the next crown can be claimed
+ * (0.12.1). The UI used to show the lifetime total the next crown sits at,
+ * which after a few cities reads like an impossible goal.
+ */
+export function earningsToNextCrown(s: GameState): Decimal {
+  return dmax(D(0), nextCrownAt(s).sub(s.stats.totalEarned));
+}
+
+/**
+ * Earnings still needed in this city until owned crowns plus one brand sale
+ * reach `target` (for the crown seals of floors 9 and 10). Assumes a single
+ * sale at the end; selling in between costs a little through rounding.
+ */
+export function earningsToCrowns(s: GameState, target: number): Decimal {
+  const missing = target - s.prestige.crowns;
+  if (missing <= 0 || missing <= crownsAvailable(s)) return D(0);
+  const mult = 1 + starValue(s, 'kronenpraegung');
+  const base = crownsByEarnings(cityEarned(s, s.prestige.runStartEarned)) + Math.ceil(missing / mult - 1e-9);
+  return dmax(D(0), earningsForCrowns(base).sub(cityEarned(s, s.stats.totalEarned)));
+}
+
 /** Lifetime earnings at which the current crown step started (for progress bars). */
 export function crownStepStart(s: GameState): Decimal {
   return earningsForCrowns(crownsByEarnings(cityEarned(s, s.stats.totalEarned))).add(s.filialen.startEarned);

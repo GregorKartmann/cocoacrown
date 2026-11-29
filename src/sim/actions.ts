@@ -188,6 +188,16 @@ export function assignManager(s: GameState, managerId: string, station: StationI
   return true;
 }
 
+/** Managers at a station whose skill could fire right now. */
+export function readySkills(s: GameState): Manager[] {
+  return s.managers.filter((m) => m.assignedTo && m.skillCooldown <= 0 && m.skillActive <= 0);
+}
+
+/** Fires every ready skill at once (0.12.1); returns the managers that started. */
+export function activateAllSkills(s: GameState): Manager[] {
+  return readySkills(s).filter((m) => activateSkill(s, m.id));
+}
+
 export function activateSkill(s: GameState, managerId: string): boolean {
   const m = s.managers.find((x) => x.id === managerId);
   if (!m || !m.assignedTo || m.skillCooldown > 0 || m.skillActive > 0) return false;

@@ -3,7 +3,8 @@ import { BALANCE, type FloorDef, type LogisticsMilestone, type Milestone } from 
 import { BONUS_INFO, FLOOR_FLAVOR, bonusTitle } from '../../config/content';
 import { formatMoney, formatMultiplier, formatNumber, formatRate } from '../../core/format';
 import { quoteUpgrade } from '../../sim/actions';
-import { analyzeFlow, crownsMissingFor, floorIndex, floorStatsAt, floorUnlockCost, liftStatsAt, managerOf, nextFloorMilestone, nextLogisticsMilestone, previousMilestoneLevel, shipStatsAt, oberhausFactor } from '../../sim/formulas';
+import { currentCity } from '../../config/filialen';
+import { analyzeFlow, crownsAvailable, crownsMissingFor, earningsToCrowns, floorIndex, floorStatsAt, floorUnlockCost, liftStatsAt, managerOf, nextFloorMilestone, nextLogisticsMilestone, previousMilestoneLevel, shipStatsAt, oberhausFactor } from '../../sim/formulas';
 import type { BuyMode, StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
 import { Sheet } from './Hud';
@@ -229,8 +230,13 @@ export function UnlockSheet({ floor, onClose }: { floor: number; onClose: () => 
       )}
       {def.crowns ? (
         <p className={`flavor crown-gate${crownsMissing > 0 ? ' locked' : ''}`} style={{ marginTop: 8 }} data-testid="crown-gate">
-          <b>Kronen-Siegel:</b> Diese Etage lässt sich erst ab {def.crowns} Kronen bauen. Ausgegebene Kronen zählen mit.
-          {crownsMissing > 0 ? ` Dir fehlen noch ${crownsMissing}.` : ' Bedingung erfüllt.'}
+          <b>Kronen-Siegel:</b> Diese Etage lässt sich erst ab {def.crowns} Kronen{s.filialen.opened.length > 1 ? ` in ${currentCity(s).name}` : ''} bauen. Ausgegebene Kronen
+          zählen mit.
+          {crownsMissing <= 0
+            ? ' Bedingung erfüllt.'
+            : crownsAvailable(s) >= crownsMissing
+              ? ` Dir fehlen noch ${crownsMissing} – dein nächster Markenverkauf reicht schon.`
+              : ` Dir fehlen noch ${crownsMissing}: dafür noch etwa ${formatMoney(earningsToCrowns(s, def.crowns), s.settings.notation)} Umsatz${s.filialen.opened.length > 1 ? ` in ${currentCity(s).name}` : ''}, dann die Marke verkaufen.`}
         </p>
       ) : null}
       <button

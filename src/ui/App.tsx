@@ -214,6 +214,11 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         case 'hire':
           audio.play('hire');
           break;
+        case 'skillAll':
+          toast(`${e.count} ${e.count === 1 ? 'Fähigkeit' : 'Fähigkeiten'} gleichzeitig aktiv`, 'gold');
+          audio.play('skill');
+          haptic(store.state.settings.haptics, 25);
+          break;
         case 'skill': {
           const m = store.state.managers.find((x) => x.id === e.managerId);
           if (m) {
