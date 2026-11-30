@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.13.0 (Login mit Google und Discord, Cloud-Spielstand)';
+export const APP_VERSION = '0.13.1 (Schatzkammer auf schmalen iPhones, Login mit Google und Discord)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

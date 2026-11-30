@@ -3106,6 +3106,8 @@ button {
 }
 .treasury-list {
   display: grid;
+  /* minmax(0, 1fr): a long value must wrap instead of widening every row past the panel (0.13.1) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 0 8px;
 }
@@ -3150,12 +3152,15 @@ button {
 }
 .treasury-value {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   font-size: 12px;
   font-weight: 700;
   color: #f6dc95;
-  white-space: nowrap;
+}
+.treasury-value > span:last-child {
+  min-width: 0;
 }
 .treasury-pips {
   display: flex;

@@ -47,7 +47,7 @@ export function TreasuryPanel() {
                       <i key={k} className={k < rank ? 'on' : ''} />
                     ))}
                   </span>
-                  {max ? `${value} (höchster Rang)` : value ? `${value} → ${next}` : `→ ${next}`}
+                  <span>{max ? `${value} (höchster Rang)` : value ? `${value} → ${next}` : `→ ${next}`}</span>
                 </span>
               </div>
               {max ? (

@@ -468,3 +468,33 @@ test('Konto: Anmelden, Cloud-Spielstand, Auswahl bei zwei Ständen (Test-Server)
   await expect(page.getByTestId('cloud-panel')).toHaveAttribute('data-status', 'signedOut');
   expect(errors).toEqual([]);
 });
+
+test('Schatzkammer und Stern-Boni passen auch mit Höchstrang auf ein iPhone 17 Pro (402 px)', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await open(page);
+  await page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: any } }).__cc.store; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const s = st.state;
+    s.prestige.runs = 5;
+    s.prestige.crowns = 226;
+    s.prestige.spent = 155;
+    s.prestige.treasury = { startkapital: 4, startetagen: 2, startaufzug: 2, startlager: 2, startmanager: 1, offline_zeit: 1 };
+    s.stats.maxFloors = 10;
+    s.filialen.stars = 3;
+    s.filialen.earned = 120;
+    s.filialen.ranks = { gruenderkapital: 5, lieferflotte: 5, kronenpraegung: 2 };
+    st.notify(true);
+  });
+  const fits = (sel: string) =>
+    page.evaluate((q) => {
+      const list = document.querySelector(q)!;
+      const box = list.getBoundingClientRect();
+      const buttons = [...list.querySelectorAll('.btn')].map((b) => b.getBoundingClientRect().right);
+      return { overflow: list.scrollWidth - list.clientWidth, outside: Math.max(0, ...buttons.map((r) => r - box.right)) };
+    }, sel);
+  await page.getByTestId('crown-btn').click();
+  await page.getByTestId('ptab-treasury').click();
+  expect(await fits('.treasury-list')).toEqual({ overflow: 0, outside: 0 });
+  await page.getByTestId('ptab-filialen').click();
+  expect(await fits('.filialen .treasury-list')).toEqual({ overflow: 0, outside: 0 });
+});
