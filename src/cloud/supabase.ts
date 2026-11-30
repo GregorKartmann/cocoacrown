@@ -1,0 +1,76 @@
+import { AUTH_STORAGE_KEY, CLOUD, type CloudProvider } from '../config/cloud';
+import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
+
+interface Row {
+  data: string;
+  summary: CloudSummary;
+  updated_at: string;
+}
+
+/** Postgres unique violation: the player already has a row. */
+const UNIQUE_VIOLATION = '23505';
+
+function nameOf(meta: Record<string, unknown>, email: string | undefined): string {
+  const pick = (k: string) => (typeof meta[k] === 'string' && (meta[k] as string).trim() ? (meta[k] as string).trim() : null);
+  const claims = (meta.custom_claims ?? {}) as Record<string, unknown>;
+  const global = typeof claims.global_name === 'string' ? claims.global_name : null;
+  return global ?? pick('full_name') ?? pick('name') ?? pick('preferred_username') ?? pick('user_name') ?? email ?? 'Spieler';
+}
+
+/** Loaded on demand: the library only comes in when someone signs in or a session exists. */
+export async function supabaseBackend(): Promise<CloudBackend> {
+  const { createClient } = await import('@supabase/supabase-js');
+  const sb = createClient(CLOUD.url, CLOUD.key, {
+    auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true, storageKey: AUTH_STORAGE_KEY },
+    // uploads may start while the page is being hidden: let them finish (the save is ~20 KB, below the 64 KB keepalive limit)
+    global: { fetch: (input, init) => fetch(input, init?.method === 'PATCH' ? { ...init, keepalive: true } : init) },
+  });
+  const table = () => sb.from(CLOUD.table);
+  const fail = (what: string, e: { message?: string } | null) => {
+    if (e) throw new Error(`${what}: ${e.message ?? 'unbekannter Fehler'}`);
+  };
+  return {
+    redirects: true,
+    async session(): Promise<CloudUser | null> {
+      const { data, error } = await sb.auth.getSession();
+      fail('Anmeldung', error);
+      const u = data.session?.user;
+      if (!u) return null;
+      return { id: u.id, name: nameOf(u.user_metadata ?? {}, u.email), provider: String(u.app_metadata?.provider ?? '') };
+    },
+    async signIn(provider: CloudProvider, redirectTo: string) {
+      const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo } });
+      fail('Anmeldung', error);
+    },
+    async signOut() {
+      // only this device: other devices stay signed in
+      const { error } = await sb.auth.signOut({ scope: 'local' });
+      fail('Abmelden', error);
+    },
+    async fetch(userId: string): Promise<RemoteSave | null> {
+      const { data, error } = await table().select('data, summary, updated_at').eq('user_id', userId).maybeSingle<Row>();
+      fail('Cloud-Spielstand laden', error);
+      return data ? { data: data.data, summary: data.summary, updatedAt: data.updated_at } : null;
+    },
+    async insert(userId, data, summary) {
+      const res = await table().insert({ user_id: userId, data, summary }).select('updated_at').single<{ updated_at: string }>();
+      if (res.error?.code === UNIQUE_VIOLATION) return null;
+      fail('Cloud-Spielstand anlegen', res.error);
+      return res.data!.updated_at;
+    },
+    async update(userId, data, summary, ifUpdatedAt) {
+      const res = await table()
+        .update({ data, summary, updated_at: new Date().toISOString() })
+        .eq('user_id', userId)
+        .eq('updated_at', ifUpdatedAt)
+        .select('updated_at');
+      fail('Cloud-Spielstand sichern', res.error);
+      const rows = (res.data ?? []) as { updated_at: string }[];
+      return rows.length ? rows[0].updated_at : null;
+    },
+    async remove(userId) {
+      const { error } = await table().delete().eq('user_id', userId);
+      fail('Cloud-Spielstand löschen', error);
+    },
+  };
+}

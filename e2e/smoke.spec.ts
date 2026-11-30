@@ -411,3 +411,60 @@ test('Manager: aktiver Manager oben, alle Fähigkeiten auf einmal; Kronen-Anzeig
   await expect(page.getByTestId('gate-hint')).toContainText('Etage 9: 750 Kronen');
   expect(errors).toEqual([]);
 });
+
+test('Konto: Anmelden, Cloud-Spielstand, Auswahl bei zwei Ständen (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  const panel = page.getByTestId('cloud-panel');
+  await expect(panel).toHaveAttribute('data-status', 'signedOut');
+  await page.getByTestId('cloud-google').click();
+  await expect(panel).toHaveAttribute('data-status', 'synced');
+  await expect(page.getByTestId('cloud-user')).toContainText('Testspielerin');
+  await expect(page.getByTestId('cloud-user')).toContainText('über Google');
+  // the cloud row holds this game
+  const row = await page.evaluate(() => JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!).rows['u-google']);
+  expect(JSON.parse(row.data).format).toBe('cocoa-crown-save');
+
+  // another device has written a bigger game into the cloud meanwhile
+  await page.evaluate(() => {
+    type W = { __cc: { store: any } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const store = (window as unknown as W).__cc.store;
+    const s = store.state;
+    const keep = { money: s.money, play: s.stats.playSeconds };
+    s.money = s.money.add(1e15);
+    for (let f = 1; f < 5; f++) s.floors[f].unlocked = true;
+    s.stats.playSeconds = 50_000;
+    const other = JSON.stringify(JSON.parse(store.exportSave()));
+    s.money = keep.money;
+    for (let f = 1; f < 5; f++) s.floors[f].unlocked = false;
+    s.stats.playSeconds = 3000; // not a fresh game: the cloud must ask
+    const server = JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!);
+    server.rows['u-google'] = {
+      data: other,
+      summary: { app: '0.13.0', savedAt: Date.now() - 60_000, playSeconds: 50_000, city: 'Stammhaus', floors: 5, crowns: 0, stars: 0, cities: 1 },
+      updatedAt: 'other-device',
+    };
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+    store.onHidden();
+  });
+  await page.reload();
+  await expect(page.getByTestId('cloud-conflict')).toBeVisible();
+  await expect(page.getByTestId('cloud-remote')).toContainText('5 Etagen');
+  await expect(page.getByTestId('cloud-local')).toContainText('1 Etage');
+  await page.getByTestId('cloud-remote-pick').click();
+  await expect(page.getByTestId('cloud-conflict')).toBeHidden();
+  const floors = await page.evaluate(
+    () => (window as unknown as { __cc: { store: { state: { floors: { unlocked: boolean }[] } } } }).__cc.store.state.floors.filter((f) => f.unlocked).length,
+  );
+  expect(floors).toBe(5);
+
+  // sign out: the game stays on the device
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByTestId('cloud-signout').click();
+  await expect(page.getByTestId('cloud-panel')).toHaveAttribute('data-status', 'signedOut');
+  expect(errors).toEqual([]);
+});

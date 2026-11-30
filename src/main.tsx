@@ -15,6 +15,7 @@ import { createGame } from './sim/init';
 import { App } from './ui/App';
 import { registerPwa } from './pwa/register';
 import { artUrl, loadArt } from './render/assets';
+import { startCloud } from './cloud';
 
 /** Resolves with the fallback if `p` has not settled after `ms` (a hung IndexedDB or lock must never block the start). */
 function withTimeout<T>(p: Promise<T>, ms: number, fallback: () => T): Promise<T> {
@@ -139,6 +140,11 @@ async function boot(onProgress: (p: BootProgress) => void): Promise<{ store: Gam
   else {
     store.resume();
     store.start();
+  }
+  try {
+    startCloud(store);
+  } catch (e) {
+    console.warn('[cocoa-crown] Cloud nicht verfügbar:', e);
   }
   return { store, notice };
 }

@@ -11,6 +11,8 @@ import { BottomNav, OfflineDialog, QuestCard, Toasts, TopBar, type ToastItem } f
 import { StationSheet, UnlockSheet } from './components/StationSheet';
 import { HireReveal, ManagerSheet, stationName } from './components/ManagerSheet';
 import { OverviewSheet, SettingsSheet, StatsSheet } from './components/MenuSheets';
+import { CloudConflictDialog } from './components/CloudPanel';
+import { getCloud } from '../cloud';
 import { GoalsSheet } from './components/GoalsSheet';
 import { MilestoneBanner } from './components/MilestoneBanner';
 import { CITY_BY_ID, STAR_BONUS_BY_ID } from '../config/filialen';
@@ -107,6 +109,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
     if (location.search.includes('debug')) {
       (window as unknown as { __cc: unknown }).__cc = {
         store,
+        cloud: getCloud,
         positions: () => world.debugPositions(),
         give: (v: number) => {
           store.state.money = store.state.money.add(v);
@@ -502,6 +505,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
             setBump((b) => b + 1);
           }}
         />
+        <CloudConflictDialog />
         {store.blockedByOtherTab && (
           <div className="dialog-wrap">
             <div className="dialog panel">

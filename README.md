@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.12.1 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression und lokalen Spielständen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.13.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase).
 
 ## Starten
 
@@ -76,3 +76,12 @@ python3 -I scripts/prepare-floors910.py <Pfad/zu/Cocoa_Crown_Etagen_09_10> .
 python3 -I scripts/prepare-medals.py <medaille_platin.png> <medaille_diamant.png> .
 python3 -I scripts/prepare-011.py <Pfad/zu/Cocoa_Crown_0_11> .
 ```
+
+## Cloud-Spielstand (ab 0.13.0)
+
+Login und Cloud-Spielstand laufen über Supabase (`src/config/cloud.ts`: Projekt-URL und Publishable Key, beide für den Browser bestimmt). Die Tabelle `public.saves` hat je Konto eine Zeile; Row Level Security erlaubt nur den Zugriff auf die eigene Zeile. Secret Key und die Client-Secrets von Google und Discord stehen nur im Supabase-Dashboard.
+
+- Der Spielstand im Gerät bleibt die Hauptkopie; die Cloud wird alle 2 Minuten und beim Schließen aktualisiert.
+- Konflikte erkennt das Spiel über `updated_at`: Ein Upload geht nur durch, wenn seit dem letzten Abgleich niemand anderes geschrieben hat. Sonst wählt der Spieler zwischen Gerät und Cloud.
+- Die Supabase-Bibliothek wird nur geladen, wenn eine Sitzung besteht oder jemand sich anmeldet.
+- Für Tests: `?debug&cloudfake` ersetzt den Server durch einen Testserver im Browser-Speicher.

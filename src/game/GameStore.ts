@@ -269,6 +269,27 @@ export class GameStore {
     this.notify(true);
   }
 
+  /**
+   * Replaces the game with a save from the cloud (0.13.0). Unlike a file import
+   * the time since that save was written counts as offline time: the player was
+   * away from that game, on whatever device.
+   */
+  loadCloudSave(text: string): void {
+    const s = importSaveText(text);
+    s.settings = { ...this.state.settings };
+    this.state = s;
+    for (const a of G.claimableAchievements(s)) this.announced.add(a.id);
+    G.refreshDaily(s, Date.now());
+    W.syncSeason(this.state, this.advent);
+    C.checkContractsOpen(s);
+    C.refreshBoard(s);
+    this.simEvents = [];
+    this.income.reset();
+    this.offlineReport = null;
+    if (!this.blockedByOtherTab) this.resume();
+    this.notify(true);
+  }
+
   resetGame(): void {
     const settings = this.state.settings;
     this.state = createGame(Date.now(), undefined, settings);

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { CloudPanel } from './CloudPanel';
 import { canVibrate, isIos } from '../../audio/audio';
 import { RESEARCH } from '../../config/research';
 import { ACHIEVEMENTS } from '../../config/goals';
@@ -189,7 +190,8 @@ export function SettingsSheet({ onClose, installPrompt, onInstall }: { onClose: 
       </div>
 
       <div className="section-title">Spielstand</div>
-      <p className="flavor">Wird automatisch auf diesem Gerät gespeichert. Für einen Gerätewechsel oder als Sicherung kannst du ihn als Datei exportieren.</p>
+      <CloudPanel />
+      <p className="flavor">Wird automatisch auf diesem Gerät gespeichert. Ohne Konto kannst du ihn für einen Gerätewechsel oder als Sicherung als Datei exportieren.</p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
         <button className="btn small" onClick={doExport}>
           Als Datei
