@@ -22,3 +22,8 @@ export function FriendsIcon({ size = 28 }: { size?: number }) {
     </span>
   );
 }
+
+/** Placeholder crest of a holding until it has painted art of its own. */
+export function HoldingIcon({ size = 28 }: { size?: number }) {
+  return <img className="icon-img holding-icon" src={artUrl('vertraege/symbole/ruf')} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
+}

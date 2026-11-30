@@ -1,5 +1,5 @@
 import type { CloudSummary } from './backend';
-import { claimError, requestMessage, type SocialData } from './social';
+import { claimError, holdingError, requestMessage, type HoldingData, type HoldingResult, type SocialBackend, type SocialData } from './social';
 import type { CloudSync } from './sync';
 
 /** How often the friends list refreshes on its own (for new requests and the friends' progress). */
@@ -11,6 +11,10 @@ export const FRIENDS_REFRESH_MS = 5 * 60_000;
  */
 export class Friends {
   data: SocialData | null = null;
+  /** The player's holding and invitations (0.15.0). */
+  holding: HoldingData | null = null;
+  /** Last answer to a holding action. */
+  holdingNotice: { text: string; good: boolean } | null = null;
   loading = false;
   error: string | null = null;
   /** Last answer to an action, shown under the search field. */
@@ -31,6 +35,8 @@ export class Friends {
       if (id === this.userId) return;
       this.userId = id;
       this.data = null;
+      this.holding = null;
+      this.holdingNotice = null;
       this.error = null;
       this.notice = null;
       this.lastFetch = 0;
@@ -55,9 +61,14 @@ export class Friends {
     return !!this.cloud.user;
   }
 
-  /** Open requests to the player (for the dot on the menu button). */
+  /** Open friend requests and holding invitations (for the dot on the menu button). */
   get incoming(): number {
-    return this.data?.incoming.length ?? 0;
+    return (this.data?.incoming.length ?? 0) + (this.holding?.invites.length ?? 0);
+  }
+
+  /** Server functions, for the holding actions. */
+  socialApi(): Promise<SocialBackend> {
+    return this.api();
   }
 
   private async api() {
@@ -79,6 +90,7 @@ export class Friends {
         if (r.ok) data = await api.social(this.summary());
       }
       this.data = data;
+      this.holding = data.me ? await api.holding() : null;
       this.error = null;
     } catch (e) {
       this.error = e instanceof Error ? e.message : 'Freunde konnten nicht geladen werden.';
@@ -141,4 +153,19 @@ export class Friends {
   deleteProfile(): Promise<void> {
     return this.act((api) => api.deleteProfile());
   }
+}
+
+/** Runs a holding action (0.15.0): reports its outcome in holdingNotice and reloads. */
+export async function holdingAction(f: Friends, task: (api: SocialBackend) => Promise<HoldingResult>, success?: (r: Extract<HoldingResult, { ok: true }>) => string): Promise<boolean> {
+  let ok = false;
+  try {
+    const api = await f.socialApi();
+    const r = await task(api);
+    ok = r.ok;
+    f.holdingNotice = r.ok ? (success ? { text: success(r), good: true } : null) : { text: holdingError(r.error), good: false };
+  } catch (e) {
+    f.holdingNotice = { text: e instanceof Error ? e.message : 'Fehlgeschlagen.', good: false };
+  }
+  await f.refresh();
+  return ok;
 }

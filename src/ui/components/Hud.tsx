@@ -12,7 +12,7 @@ import { artUrl } from '../../render/assets';
 import { dailyTitle, goalsAttention } from './GoalsSheet';
 import type { StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
-import { FriendsIcon, useFriends } from './friendsUi';
+import { HoldingIcon, useFriends } from './friendsUi';
 import { IconBolt, IconBox, IconClose, IconCoin, IconCrown, IconFactory, IconGear, IconGift, IconLab, IconLift, IconManager, IconQuest, IconStats, IconTruck, IconWatch } from '../icons';
 
 /* ------------------------------------------------------------------ */
@@ -271,9 +271,9 @@ export function BottomNav({ onOpen, refEl }: { onOpen: (what: 'overview' | 'mana
         Labor
         {labIdle && <span className="dot" />}
       </button>
-      <button onClick={() => onOpen('friends')} data-testid="nav-friends">
-        <FriendsIcon size={28} />
-        Freunde
+      <button onClick={() => onOpen('friends')} data-testid="nav-holding">
+        <HoldingIcon size={28} />
+        Holding
         {friendRequests > 0 && <span className="dot" />}
       </button>
       <button onClick={() => onOpen('stats')} data-testid="nav-stats">

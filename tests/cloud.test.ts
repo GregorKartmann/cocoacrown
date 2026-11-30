@@ -327,3 +327,54 @@ describe('Freunde (0.14.0)', () => {
     expect(d.friends.signedIn).toBe(false);
   });
 });
+
+describe('Holding (0.15.0)', () => {
+  it('gründen, einladen, beitreten, Rollen, austreten über den Test-Server', async () => {
+    const server = fakeServer();
+    const { Friends, holdingAction } = await import('../src/cloud/friends');
+    const as = async (provider: 'google' | 'discord', name?: string) => {
+      server.session = null;
+      const dev = new Device(`${provider}:1000`, 1000);
+      const { sync } = setup(server, dev);
+      const f = new Friends(sync, () => dev.summary(), () => clock);
+      await sync.signIn(provider);
+      for (let i = 0; i < 5 && f.loading; i++) await settle();
+      if (name) await f.claimName(name);
+      await f.refresh();
+      return f;
+    };
+    const d = await as('discord');
+    const g = await as('google', 'gregor');
+    // friends first
+    await g.request('testspielerin');
+    server.session = { id: 'u-discord', name: 'T', provider: 'discord' };
+    await d.refresh();
+    await d.answer(d.data!.incoming[0].id, true);
+    expect(await holdingAction(d, (api) => api.found('A'))).toBe(false);
+    expect(d.holdingNotice?.text).toContain('3 bis 24 Zeichen');
+    expect(await holdingAction(d, (api) => api.found('Kakao & Co.'), (r) => `${r.name} ist gegründet.`)).toBe(true);
+    expect(d.holdingNotice).toEqual({ text: 'Kakao & Co. ist gegründet.', good: true });
+    expect(d.holding?.holding?.role).toBe('gruender');
+    expect(d.holding?.holding?.invitable.map((x) => x.username)).toEqual(['gregor']);
+    await holdingAction(d, (api) => api.invite('u-google'));
+    // Gregor sees the invitation (and the dot counts it) and joins
+    server.session = { id: 'u-google', name: 'G', provider: 'google' };
+    await g.refresh();
+    expect(g.incoming).toBe(1);
+    expect(await holdingAction(g, (api) => api.answerInvite(g.holding!.invites[0].holding_id, true))).toBe(true);
+    expect(g.holding?.holding?.members.map((m) => [m.username, m.role])).toEqual([
+      ['testspielerin', 'gruender'],
+      ['gregor', 'mitglied'],
+    ]);
+    expect(await holdingAction(g, (api) => api.kick('u-discord'))).toBe(false);
+    expect(g.holdingNotice?.text).toContain('nur der Gründer');
+    // the founder leaves: Gregor leads
+    server.session = { id: 'u-discord', name: 'T', provider: 'discord' };
+    expect(await holdingAction(d, (api) => api.leave(), (r) => `weiter: ${r.heir}`)).toBe(true);
+    expect(d.holdingNotice?.text).toBe('weiter: gregor');
+    expect(d.holding?.holding).toBeNull();
+    server.session = { id: 'u-google', name: 'G', provider: 'google' };
+    await g.refresh();
+    expect(g.holding?.holding?.role).toBe('gruender');
+  });
+});

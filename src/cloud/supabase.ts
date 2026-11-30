@@ -1,6 +1,6 @@
 import { AUTH_STORAGE_KEY, CLOUD, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
-import type { ClaimResult, RequestResult, SocialBackend, SocialData } from './social';
+import type { ClaimResult, HoldingData, HoldingResult, RequestResult, SocialBackend, SocialData } from './social';
 
 interface Row {
   data: string;
@@ -44,6 +44,17 @@ export async function supabaseBackend(): Promise<CloudBackend> {
     deleteProfile: async () => {
       await call('cc_profile_delete', {}, 'Profil löschen');
     },
+    holding: () => call<HoldingData>('cc_holding', {}, 'Holding laden'),
+    found: (name) => call<HoldingResult>('cc_holding_found', { p_name: name }, 'Holding gründen'),
+    rename: (name) => call<HoldingResult>('cc_holding_rename', { p_name: name }, 'Holding umbenennen'),
+    invite: (userId) => call<HoldingResult>('cc_holding_invite', { p_user: userId }, 'Einladen'),
+    withdraw: (userId) => call<HoldingResult>('cc_holding_withdraw', { p_user: userId }, 'Einladung zurückziehen'),
+    answerInvite: (holdingId, accept) => call<HoldingResult>('cc_holding_answer', { p_holding: holdingId, p_accept: accept }, 'Einladung beantworten'),
+    leave: () => call<HoldingResult>('cc_holding_leave', {}, 'Holding verlassen'),
+    kick: (userId) => call<HoldingResult>('cc_holding_kick', { p_user: userId }, 'Mitglied entfernen'),
+    setRole: (userId, role) => call<HoldingResult>('cc_holding_role', { p_user: userId, p_role: role }, 'Rolle ändern'),
+    transfer: (userId) => call<HoldingResult>('cc_holding_transfer', { p_user: userId }, 'Leitung übergeben'),
+    disband: () => call<HoldingResult>('cc_holding_disband', {}, 'Holding auflösen'),
   };
   return {
     redirects: true,

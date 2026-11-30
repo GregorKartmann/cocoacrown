@@ -1,12 +1,20 @@
 import { AUTH_STORAGE_KEY, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
-import type { ClaimResult, RequestResult, SocialBackend, SocialData } from './social';
+import { HOLDING_MAX, HOLDING_NAME_RULE, VIZE_MAX, type ClaimResult, type HoldingData, type HoldingResult, type HoldingRole, type RequestResult, type SocialBackend, type SocialData } from './social';
 
 interface FakeProfile {
   username: string;
   provider: string;
   summary: Partial<CloudSummary>;
   seen: string;
+}
+
+interface FakeHolding {
+  id: string;
+  name: string;
+  at: string;
+  members: { user: string; role: HoldingRole; at: string }[];
+  invites: { user: string; by: string; at: string }[];
 }
 
 interface FakeFriendship {
@@ -34,6 +42,8 @@ export interface FakeServer {
   nextId: number;
   /** Discord names the "sign-in" carries, by user id. */
   discord: Record<string, string>;
+  /** Holdings, with the same rules as supabase/003_holding.sql. */
+  holdings: FakeHolding[];
 }
 
 export function fakeServer(): FakeServer {
@@ -47,6 +57,7 @@ export function fakeServer(): FakeServer {
     friendships: [],
     nextId: 1,
     discord: { 'u-discord': 'testspielerin' },
+    holdings: [],
   };
 }
 
@@ -166,9 +177,12 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       persist();
       return true;
     },
+    ...fakeHolding(server, me, persist, stamp, call),
     async deleteProfile() {
       call('deleteProfile');
       const uid = me();
+      leaveHolding(server, uid);
+      for (const h of server.holdings) h.invites = h.invites.filter((i) => i.user !== uid);
       server.friendships = server.friendships.filter((x) => x.requester !== uid && x.addressee !== uid);
       delete server.profiles[uid];
       persist();
@@ -218,6 +232,177 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       call('remove');
       delete server.rows[userId];
       persist();
+    },
+  };
+}
+
+/* ---------------- holdings (0.15.0) ---------------- */
+
+const roleOrder = (r: HoldingRole) => (r === 'gruender' ? 0 : r === 'vize' ? 1 : 2);
+
+function holdingOf(server: FakeServer, uid: string) {
+  return server.holdings.find((h) => h.members.some((m) => m.user === uid)) ?? null;
+}
+
+/** Like cc_holding_remove_member: a leaving founder hands over, the last one out dissolves. */
+function leaveHolding(server: FakeServer, uid: string): string | null {
+  const h = holdingOf(server, uid);
+  if (!h) return null;
+  const m = h.members.find((x) => x.user === uid)!;
+  h.members = h.members.filter((x) => x !== m);
+  if (m.role !== 'gruender') return null;
+  const heir = [...h.members].sort((a, b) => (a.role === 'vize' ? 0 : 1) - (b.role === 'vize' ? 0 : 1) || a.at.localeCompare(b.at))[0];
+  if (!heir) {
+    server.holdings = server.holdings.filter((x) => x !== h);
+    return null;
+  }
+  heir.role = 'gruender';
+  return server.profiles[heir.user]?.username ?? null;
+}
+
+function fakeHolding(server: FakeServer, me: () => string, persist: () => void, stamp: () => string, call: (n: string) => void): Pick<SocialBackend, 'holding' | 'found' | 'rename' | 'invite' | 'withdraw' | 'answerInvite' | 'leave' | 'kick' | 'setRole' | 'transfer' | 'disband'> {
+  const norm = (n: string) => n.trim().replace(/\s+/g, ' ');
+  const valid = (n: string) => n.length >= 3 && n.length <= 24 && HOLDING_NAME_RULE.test(n);
+  const friends = (a: string, b: string) => server.friendships.some((f) => f.status === 'accepted' && ((f.requester === a && f.addressee === b) || (f.requester === b && f.addressee === a)));
+  const done = (r: HoldingResult): HoldingResult => {
+    persist();
+    return r;
+  };
+  const mine = (uid: string) => {
+    const h = holdingOf(server, uid);
+    return h ? { h, m: h.members.find((x) => x.user === uid)! } : null;
+  };
+  return {
+    async holding(): Promise<HoldingData> {
+      call('holding');
+      const uid = me();
+      const invites = server.holdings
+        .flatMap((h) => h.invites.filter((i) => i.user === uid).map((i) => ({ h, i })))
+        .map(({ h, i }) => ({ holding_id: h.id, name: h.name, members: h.members.length, by: server.profiles[i.by]?.username ?? null, at: i.at }));
+      const x = mine(uid);
+      if (!x) return { holding: null, invites };
+      const { h, m } = x;
+      const name = (id: string) => server.profiles[id]?.username ?? '?';
+      const lead = m.role === 'gruender' || m.role === 'vize';
+      return {
+        holding: {
+          id: h.id,
+          name: h.name,
+          created_at: h.at,
+          role: m.role,
+          members: [...h.members]
+            .sort((a, b) => roleOrder(a.role) - roleOrder(b.role) || a.at.localeCompare(b.at))
+            .map((y) => ({ user_id: y.user, username: name(y.user), provider: server.profiles[y.user]?.provider ?? '', role: y.role, joined_at: y.at, summary: server.profiles[y.user]?.summary ?? {}, seen: server.profiles[y.user]?.seen ?? null })),
+          invited: h.invites.map((i) => ({ user_id: i.user, username: name(i.user), at: i.at })),
+          invitable: lead
+            ? Object.keys(server.profiles)
+                .filter((id) => id !== uid && friends(uid, id) && !holdingOf(server, id) && !h.invites.some((i) => i.user === id))
+                .map((id) => ({ user_id: id, username: name(id) }))
+                .sort((a, b) => a.username.localeCompare(b.username))
+            : [],
+        },
+        invites,
+      };
+    },
+    async found(raw) {
+      call('found');
+      const uid = me();
+      const n = norm(raw);
+      if (!server.profiles[uid]) return { ok: false, error: 'no_profile' };
+      if (holdingOf(server, uid)) return { ok: false, error: 'in_holding' };
+      if (!valid(n)) return { ok: false, error: 'invalid' };
+      if (server.holdings.some((h) => h.name.toLowerCase() === n.toLowerCase())) return { ok: false, error: 'taken' };
+      const at = stamp();
+      server.holdings.push({ id: `h-${server.nextId++}`, name: n, at, members: [{ user: uid, role: 'gruender', at }], invites: [] });
+      for (const h of server.holdings) h.invites = h.invites.filter((i) => i.user !== uid);
+      return done({ ok: true, name: n });
+    },
+    async rename(raw) {
+      call('rename');
+      const x = mine(me());
+      const n = norm(raw);
+      if (!x || x.m.role !== 'gruender') return { ok: false, error: 'not_allowed' };
+      if (!valid(n)) return { ok: false, error: 'invalid' };
+      if (server.holdings.some((h) => h !== x.h && h.name.toLowerCase() === n.toLowerCase())) return { ok: false, error: 'taken' };
+      x.h.name = n;
+      return done({ ok: true, name: n });
+    },
+    async invite(user) {
+      call('invite');
+      const uid = me();
+      const x = mine(uid);
+      if (!x || x.m.role === 'mitglied') return { ok: false, error: 'not_allowed' };
+      if (!friends(uid, user)) return { ok: false, error: 'not_friend' };
+      if (holdingOf(server, user)) return { ok: false, error: 'in_holding' };
+      if (x.h.invites.some((i) => i.user === user)) return { ok: false, error: 'already_invited' };
+      if (x.h.members.length >= HOLDING_MAX) return { ok: false, error: 'full' };
+      if (x.h.invites.length >= HOLDING_MAX) return { ok: false, error: 'too_many_invites' };
+      x.h.invites.push({ user, by: uid, at: stamp() });
+      return done({ ok: true });
+    },
+    async withdraw(user) {
+      call('withdraw');
+      const x = mine(me());
+      if (!x || x.m.role === 'mitglied') return { ok: false, error: 'not_allowed' };
+      x.h.invites = x.h.invites.filter((i) => i.user !== user);
+      return done({ ok: true });
+    },
+    async answerInvite(holdingId, accept) {
+      call('answerInvite');
+      const uid = me();
+      const h = server.holdings.find((y) => y.id === holdingId);
+      if (!h || !h.invites.some((i) => i.user === uid)) return { ok: false, error: 'no_invite' };
+      if (!accept) {
+        h.invites = h.invites.filter((i) => i.user !== uid);
+        return done({ ok: true });
+      }
+      if (holdingOf(server, uid)) return { ok: false, error: 'in_holding' };
+      if (h.members.length >= HOLDING_MAX) return { ok: false, error: 'full' };
+      h.members.push({ user: uid, role: 'mitglied', at: stamp() });
+      for (const y of server.holdings) y.invites = y.invites.filter((i) => i.user !== uid);
+      return done({ ok: true });
+    },
+    async leave() {
+      call('leave');
+      const uid = me();
+      if (!holdingOf(server, uid)) return { ok: false, error: 'not_member' };
+      return done({ ok: true, heir: leaveHolding(server, uid) });
+    },
+    async kick(user) {
+      call('kick');
+      const uid = me();
+      const x = mine(uid);
+      const them = x?.h.members.find((y) => y.user === user);
+      if (!x || !them || user === uid || !(x.m.role === 'gruender' || (x.m.role === 'vize' && them.role === 'mitglied'))) return { ok: false, error: 'not_allowed' };
+      x.h.members = x.h.members.filter((y) => y !== them);
+      return done({ ok: true });
+    },
+    async setRole(user, role) {
+      call('setRole');
+      const uid = me();
+      const x = mine(uid);
+      const them = x?.h.members.find((y) => y.user === user);
+      if (!x || !them || x.m.role !== 'gruender' || user === uid) return { ok: false, error: 'not_allowed' };
+      if (role === 'vize' && them.role !== 'vize' && x.h.members.filter((y) => y.role === 'vize').length >= VIZE_MAX) return { ok: false, error: 'too_many_vize' };
+      them.role = role;
+      return done({ ok: true });
+    },
+    async transfer(user) {
+      call('transfer');
+      const uid = me();
+      const x = mine(uid);
+      const them = x?.h.members.find((y) => y.user === user);
+      if (!x || !them || x.m.role !== 'gruender' || user === uid) return { ok: false, error: 'not_allowed' };
+      them.role = 'gruender';
+      x.m.role = 'vize';
+      return done({ ok: true });
+    },
+    async disband() {
+      call('disband');
+      const x = mine(me());
+      if (!x || x.m.role !== 'gruender') return { ok: false, error: 'not_allowed' };
+      server.holdings = server.holdings.filter((h) => h !== x.h);
+      return done({ ok: true });
     },
   };
 }

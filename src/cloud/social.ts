@@ -37,8 +37,92 @@ export type RequestResult =
   | { ok: true; accepted: boolean }
   | { ok: false; error: 'no_profile' | 'not_found' | 'self' | 'already_friends' | 'already_sent' | 'too_many_pending' | 'too_many_friends' };
 
+export type HoldingRole = 'gruender' | 'vize' | 'mitglied';
+
+export interface HoldingMember extends SocialPlayer {
+  role: HoldingRole;
+  joined_at: string;
+  summary: Partial<CloudSummary>;
+  seen: string | null;
+}
+
+export interface HoldingInfo {
+  id: string;
+  name: string;
+  created_at: string;
+  /** The caller's role. */
+  role: HoldingRole;
+  members: HoldingMember[];
+  invited: { user_id: string; username: string; at: string }[];
+  /** Friends of the caller that can be invited (founder and deputies only). */
+  invitable: { user_id: string; username: string }[];
+}
+
+export interface HoldingInvite {
+  holding_id: string;
+  name: string;
+  members: number;
+  by: string | null;
+  at: string;
+}
+
+export interface HoldingData {
+  holding: HoldingInfo | null;
+  invites: HoldingInvite[];
+}
+
+export type HoldingError =
+  | 'no_profile'
+  | 'in_holding'
+  | 'invalid'
+  | 'taken'
+  | 'not_allowed'
+  | 'not_friend'
+  | 'already_invited'
+  | 'full'
+  | 'too_many_invites'
+  | 'no_invite'
+  | 'not_member'
+  | 'too_many_vize';
+
+export type HoldingResult = { ok: true; heir?: string | null; name?: string } | { ok: false; error: HoldingError };
+
+export const HOLDING_MAX = 15;
+export const VIZE_MAX = 3;
+export const HOLDING_NAME_RULE = /^[A-Za-zÄÖÜäöüß0-9][A-Za-zÄÖÜäöüß0-9 .&'-]*$/;
+
+export function holdingError(e: HoldingError): string {
+  return {
+    no_profile: 'Lege zuerst im Reiter „Freunde“ deinen Spielernamen fest.',
+    in_holding: 'Du bist schon in einer Holding.',
+    invalid: '3 bis 24 Zeichen: Buchstaben, Ziffern, Leerzeichen sowie . & \' -',
+    taken: 'Diesen Namen trägt schon eine Holding.',
+    not_allowed: 'Das darf nur der Gründer (oder ein Vize).',
+    not_friend: 'Einladen kannst du nur deine Freunde.',
+    already_invited: 'Ist schon eingeladen.',
+    full: `Die Holding ist voll (${HOLDING_MAX} Mitglieder).`,
+    too_many_invites: 'Zu viele offene Einladungen.',
+    no_invite: 'Diese Einladung gibt es nicht mehr.',
+    not_member: 'Du bist in keiner Holding.',
+    too_many_vize: `Höchstens ${VIZE_MAX} Vize.`,
+  }[e];
+}
+
+export const ROLE_NAME: Record<HoldingRole, string> = { gruender: 'Gründer', vize: 'Vize', mitglied: 'Mitglied' };
+
 /** The friends functions of the server (Supabase RPCs, or the fake for tests). */
 export interface SocialBackend {
+  holding(): Promise<HoldingData>;
+  found(name: string): Promise<HoldingResult>;
+  rename(name: string): Promise<HoldingResult>;
+  invite(userId: string): Promise<HoldingResult>;
+  withdraw(userId: string): Promise<HoldingResult>;
+  answerInvite(holdingId: string, accept: boolean): Promise<HoldingResult>;
+  leave(): Promise<HoldingResult>;
+  kick(userId: string): Promise<HoldingResult>;
+  setRole(userId: string, role: 'vize' | 'mitglied'): Promise<HoldingResult>;
+  transfer(userId: string): Promise<HoldingResult>;
+  disband(): Promise<HoldingResult>;
   social(summary: CloudSummary | null): Promise<SocialData>;
   claimName(name: string | null): Promise<ClaimResult>;
   request(username: string): Promise<RequestResult>;

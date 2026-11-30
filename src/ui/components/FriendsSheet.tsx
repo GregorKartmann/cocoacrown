@@ -4,7 +4,8 @@ import type { Friends } from '../../cloud/friends';
 import type { SocialFriend } from '../../cloud/social';
 import { Sheet } from './Hud';
 import { useCloud } from './CloudPanel';
-import { FriendsIcon, useFriends } from './friendsUi';
+import { FriendsIcon, HoldingIcon, useFriends } from './friendsUi';
+import { HoldingTab } from './HoldingPanel';
 
 function seenText(iso: string | undefined): string {
   if (!iso) return '';
@@ -95,10 +96,11 @@ function NameForm({ friends, discord, rename }: { friends: Friends; discord?: st
   );
 }
 
-/** Friends menu (0.14.0): player name, search by Discord or player name, requests and the list. */
-export function FriendsSheet({ onClose }: { onClose: () => void }) {
+/** Holding menu (0.15.0) with the friends (0.14.0) as second tab: player name, search, requests and the list. */
+export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => void; initial?: 'holding' | 'friends' }) {
   const cloud = useCloud();
   const friends = useFriends();
+  const [tab, setTab] = useState<'holding' | 'friends'>(initial);
   const [search, setSearch] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -115,7 +117,9 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
     if (!cloud.user)
       return (
         <div className="friends-box" data-testid="friends-signin">
-          <p className="cloud-text">Für Freunde brauchst du ein Konto. Melde dich an, dann findest du andere Spieler über ihren Discord- oder Spielernamen.</p>
+          <p className="cloud-text">
+            Für Freunde und eine Holding brauchst du ein Konto. Melde dich an, dann findest du andere Spieler über ihren Discord- oder Spielernamen.
+          </p>
           <div className="cloud-buttons">
             <button className="btn small" disabled={cloud.status === 'connecting'} onClick={() => void cloud.signIn('google')}>
               Mit Google anmelden
@@ -139,20 +143,42 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
         <p className="cloud-text">Lade …</p>
       );
     if (!d.me) return <NameForm friends={friends} discord={d.discord} />;
+    const requests = d.incoming.length;
+    const invites = friends.holding?.invites.length ?? 0;
+    return (
+      <>
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'holding'} className={tab === 'holding' ? 'on' : ''} onClick={() => setTab('holding')} data-testid="tab-holding">
+            Holding
+            {invites > 0 && <span className="tab-dot" />}
+          </button>
+          <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')} data-testid="tab-friends">
+            Freunde ({d.friends.length}){requests > 0 && <span className="tab-dot" />}
+          </button>
+        </div>
+        {tab === 'holding' ? <HoldingTab friends={friends} onFriends={() => setTab('friends')} /> : friendsTab()}
+      </>
+    );
+  };
+
+  const friendsTab = () => {
+    const d = friends!.data!;
+    const fr = friends!;
+    const me = d.me!;
     return (
       <>
         <div className="friends-box friends-me" data-testid="friends-me">
           <span>
-            Du bist <b>{d.me.username}</b>
-            <small> · {d.me.provider === 'discord' ? 'dein Discord-Name' : 'dein Spielername'}</small>
+            Du bist <b>{me.username}</b>
+            <small> · {me.provider === 'discord' ? 'dein Discord-Name' : 'dein Spielername'}</small>
           </span>
-          {d.me.provider !== 'discord' && !renaming && (
+          {me.provider !== 'discord' && !renaming && (
             <button className="btn ghost small" onClick={() => setRenaming(true)}>
               Ändern
             </button>
           )}
         </div>
-        {renaming && <NameForm friends={friends} rename={d.me.username} />}
+        {renaming && <NameForm friends={fr} rename={me.username} />}
 
         <div className="friends-box">
           <b className="cloud-title">Freund hinzufügen</b>
@@ -167,22 +193,22 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
               placeholder="Discord- oder Spielername"
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void friends.request(search).then((ok) => ok && setSearch(''));
+                if (e.key === 'Enter') void fr.request(search).then((ok) => ok && setSearch(''));
               }}
               data-testid="friends-search"
             />
             <button
               className="btn gold small"
               disabled={!search.trim()}
-              onClick={() => void friends.request(search).then((ok) => ok && setSearch(''))}
+              onClick={() => void fr.request(search).then((ok) => ok && setSearch(''))}
               data-testid="friends-send"
             >
               Anfrage senden
             </button>
           </div>
-          {friends.notice && (
-            <p className={`cloud-text ${friends.notice.good ? '' : 'warn'}`} data-testid="friends-notice">
-              {friends.notice.text}
+          {fr.notice && (
+            <p className={`cloud-text ${fr.notice.good ? '' : 'warn'}`} data-testid="friends-notice">
+              {fr.notice.text}
             </p>
           )}
         </div>
@@ -195,10 +221,10 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
                 <div className="friend-main">
                   <b>{r.username}</b> <small className="friend-via">{via(r.provider)}</small>
                 </div>
-                <button className="btn mint small" onClick={() => void friends.answer(r.id, true)} data-testid={`friends-accept-${r.username}`}>
+                <button className="btn mint small" onClick={() => void fr.answer(r.id, true)} data-testid={`friends-accept-${r.username}`}>
                   Annehmen
                 </button>
-                <button className="btn ghost small" onClick={() => void friends.answer(r.id, false)}>
+                <button className="btn ghost small" onClick={() => void fr.answer(r.id, false)}>
                   Ablehnen
                 </button>
               </div>
@@ -209,7 +235,7 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
         <div className="section-title">Deine Freunde ({d.friends.length})</div>
         {d.friends.length === 0 && <p className="cloud-text">Noch keine Freunde. Frag nach ihrem Discord-Namen oder Spielernamen und schick eine Anfrage.</p>}
         {d.friends.map((f) => (
-          <FriendCard key={f.user_id} f={f} onRemove={() => void friends.remove(f.user_id)} />
+          <FriendCard key={f.user_id} f={f} onRemove={() => void fr.remove(f.user_id)} />
         ))}
 
         {d.outgoing.length > 0 && (
@@ -220,7 +246,7 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
                 <div className="friend-main">
                   <b>{r.username}</b> <small className="friend-seen">wartet auf Antwort</small>
                 </div>
-                <button className="btn ghost small" onClick={() => void friends.remove(r.user_id)}>
+                <button className="btn ghost small" onClick={() => void fr.remove(r.user_id)}>
                   Zurückziehen
                 </button>
               </div>
@@ -229,8 +255,8 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <p className="flavor" style={{ marginTop: 12 }}>
-          Bald gründet ihr gemeinsam eine Holding. Freunde sehen deinen Spielernamen und deinen Fortschritt (Stadt, Etagen, Kronen, Sterne, Spielzeit), nie deine
-          E-Mail-Adresse.
+          Freunde und Holding-Mitglieder sehen deinen Spielernamen und deinen Fortschritt (Stadt, Etagen, Kronen, Sterne, Spielzeit), nie deine E-Mail-Adresse.
+          Löschen entfernt auch deine Holding-Mitgliedschaft.
         </p>
         <button
           className="btn ghost small cloud-delete"
@@ -238,7 +264,7 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
             if (!confirmDelete) setConfirmDelete(true);
             else {
               setConfirmDelete(false);
-              void friends.deleteProfile();
+              void fr.deleteProfile();
             }
           }}
           data-testid="friends-delete"
@@ -250,7 +276,12 @@ export function FriendsSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet title="Freunde" sub={friends?.data?.me ? `als ${friends.data.me.username}` : undefined} icon={<FriendsIcon size={40} />} onClose={onClose}>
+    <Sheet
+      title={friends?.holding?.holding?.name ?? 'Holding'}
+      sub={friends?.data?.me ? `als ${friends.data.me.username}` : undefined}
+      icon={tab === 'friends' ? <FriendsIcon size={40} /> : <HoldingIcon size={44} />}
+      onClose={onClose}
+    >
       <div data-testid="friends-sheet">{body()}</div>
     </Sheet>
   );

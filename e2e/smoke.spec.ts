@@ -505,9 +505,10 @@ test('Freunde: Discord-Name automatisch, Anfrage annehmen, Freund suchen (Test-S
   await page.goto('/?debug=1&cloudfake=1');
   await expect(page.getByTestId('money')).toBeVisible();
   await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
-  await page.getByTestId('nav-friends').click();
+  await page.getByTestId('nav-holding').click();
   await expect(page.getByTestId('friends-signin')).toBeVisible();
   await page.getByTestId('friends-signin').getByRole('button', { name: 'Mit Discord anmelden' }).click();
+  await page.getByTestId('tab-friends').click();
   await expect(page.getByTestId('friends-me')).toContainText('testspielerin');
   await expect(page.getByTestId('friends-me')).toContainText('dein Discord-Name');
   await page.keyboard.press('Escape');
@@ -522,8 +523,9 @@ test('Freunde: Discord-Name automatisch, Anfrage annehmen, Freund suchen (Test-S
     localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
   });
   await page.evaluate(() => (window as unknown as { __cc: { friends: () => { refresh(): Promise<void> } } }).__cc.friends().refresh());
-  await expect(page.getByTestId('nav-friends').locator('.dot')).toBeVisible();
-  await page.getByTestId('nav-friends').click();
+  await expect(page.getByTestId('nav-holding').locator('.dot')).toBeVisible();
+  await page.getByTestId('nav-holding').click();
+  await page.getByTestId('tab-friends').click();
   await page.getByTestId('friends-accept-anna.b').click();
   await expect(page.getByTestId('friend-anna.b')).toContainText('Brüssel');
   await expect(page.getByTestId('friend-anna.b')).toContainText('8 Etagen');
@@ -535,6 +537,69 @@ test('Freunde: Discord-Name automatisch, Anfrage annehmen, Freund suchen (Test-S
   await expect(page.getByTestId('friends-notice')).toContainText('Anfrage an ben_baut gesendet');
   await expect(page.getByTestId('friends-outgoing-ben_baut')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('nav-friends').locator('.dot')).toHaveCount(0);
+  await expect(page.getByTestId('nav-holding').locator('.dot')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Holding: gründen, Freund einladen, Rollen, verlassen (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  // signed in with Discord, two friends: Anna (free) and Ben (already in another holding)
+  await page.evaluate(() => {
+    const at = new Date().toISOString();
+    const server = {
+      rows: {}, session: { id: 'u-discord', name: 'Testspielerin', provider: 'discord' }, clock: Date.now(), calls: [], failNext: 0, nextId: 50,
+      discord: { 'u-discord': 'testspielerin' },
+      profiles: {
+        'u-anna': { username: 'anna.b', provider: 'google', summary: { city: 'Brüssel', floors: 8, crowns: 1460, cities: 2 }, seen: at },
+        'u-ben': { username: 'ben_baut', provider: 'discord', summary: {}, seen: at },
+      },
+      friendships: [
+        { id: 1, requester: 'u-anna', addressee: 'u-discord', status: 'accepted', at },
+        { id: 2, requester: 'u-ben', addressee: 'u-discord', status: 'accepted', at },
+      ],
+      holdings: [{ id: 'h-1', name: 'Bens Bande', at, members: [{ user: 'u-ben', role: 'gruender', at }], invites: [{ user: 'u-discord', by: 'u-ben', at }] }],
+    };
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+    localStorage.setItem('cocoa-crown:auth', 'fake-session');
+    (window as unknown as { __cc: { store: { onHidden(): void } } }).__cc.store.onHidden();
+  });
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  await expect(page.getByTestId('nav-holding').locator('.dot')).toBeVisible(); // Ben's invitation
+  await page.getByTestId('nav-holding').click();
+  await expect(page.getByTestId('holding-invite-from-Bens Bande')).toBeVisible();
+  await page.getByTestId('holding-found-input').fill('  Kakao   & Co. ');
+  await page.getByTestId('holding-found').click();
+  await expect(page.getByTestId('holding-name')).toHaveText('Kakao & Co.');
+  await expect(page.getByTestId('holding-member-testspielerin')).toContainText('Gründer');
+  // Ben is in a holding: only Anna can be invited
+  await expect(page.getByTestId('holding-invite-ben_baut')).toHaveCount(0);
+  await page.getByTestId('holding-invite-anna.b').click();
+  await expect(page.getByTestId('holding-invited-anna.b')).toBeVisible();
+  // Anna accepts on her device
+  await page.evaluate(() => {
+    const server = JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!);
+    const h = server.holdings.find((x: { name: string }) => x.name === 'Kakao & Co.');
+    h.invites = [];
+    h.members.push({ user: 'u-anna', role: 'mitglied', at: new Date().toISOString() });
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+  });
+  await page.evaluate(() => (window as unknown as { __cc: { friends: () => { refresh(): Promise<void> } } }).__cc.friends().refresh());
+  await expect(page.getByTestId('holding-member-anna.b')).toContainText('Brüssel');
+  await page.getByTestId('holding-member-anna.b').locator('.member-main').click();
+  await page.getByTestId('holding-vize-anna.b').click();
+  await expect(page.getByTestId('holding-member-anna.b')).toContainText('Vize');
+  await expect(page.getByTestId('holding-notice')).toContainText('anna.b ist jetzt Vize');
+  // leaving hands the holding to Anna
+  await page.getByTestId('holding-leave').click();
+  await page.getByTestId('holding-leave').click();
+  await expect(page.getByTestId('holding-notice')).toContainText('anna.b leitet sie jetzt');
+  await expect(page.getByTestId('holding-found')).toBeVisible();
+  const anna = await page.evaluate(() => JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!).holdings.find((x: { name: string }) => x.name === 'Kakao & Co.').members);
+  expect(anna).toEqual([expect.objectContaining({ user: 'u-anna', role: 'gruender' })]);
   expect(errors).toEqual([]);
 });
