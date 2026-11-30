@@ -498,3 +498,43 @@ test('Schatzkammer und Stern-Boni passen auch mit Höchstrang auf ein iPhone 17 
   await page.getByTestId('ptab-filialen').click();
   expect(await fits('.filialen .treasury-list')).toEqual({ overflow: 0, outside: 0 });
 });
+
+test('Freunde: Discord-Name automatisch, Anfrage annehmen, Freund suchen (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  await page.getByTestId('nav-friends').click();
+  await expect(page.getByTestId('friends-signin')).toBeVisible();
+  await page.getByTestId('friends-signin').getByRole('button', { name: 'Mit Discord anmelden' }).click();
+  await expect(page.getByTestId('friends-me')).toContainText('testspielerin');
+  await expect(page.getByTestId('friends-me')).toContainText('dein Discord-Name');
+  await page.keyboard.press('Escape');
+
+  // two other players exist: Anna has asked us, Ben has not
+  await page.evaluate(() => {
+    const server = JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!);
+    const at = new Date().toISOString();
+    server.profiles['u-anna'] = { username: 'anna.b', provider: 'google', summary: { city: 'Brüssel', floors: 8, crowns: 1460, cities: 2 }, seen: at };
+    server.profiles['u-ben'] = { username: 'ben_baut', provider: 'discord', summary: {}, seen: at };
+    server.friendships.push({ id: 99, requester: 'u-anna', addressee: 'u-discord', status: 'pending', at });
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+  });
+  await page.evaluate(() => (window as unknown as { __cc: { friends: () => { refresh(): Promise<void> } } }).__cc.friends().refresh());
+  await expect(page.getByTestId('nav-friends').locator('.dot')).toBeVisible();
+  await page.getByTestId('nav-friends').click();
+  await page.getByTestId('friends-accept-anna.b').click();
+  await expect(page.getByTestId('friend-anna.b')).toContainText('Brüssel');
+  await expect(page.getByTestId('friend-anna.b')).toContainText('8 Etagen');
+  await page.getByTestId('friends-search').fill('nobody');
+  await page.getByTestId('friends-send').click();
+  await expect(page.getByTestId('friends-notice')).toContainText('Niemand heißt');
+  await page.getByTestId('friends-search').fill('Ben_Baut');
+  await page.getByTestId('friends-send').click();
+  await expect(page.getByTestId('friends-notice')).toContainText('Anfrage an ben_baut gesendet');
+  await expect(page.getByTestId('friends-outgoing-ben_baut')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('nav-friends').locator('.dot')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

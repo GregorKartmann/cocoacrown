@@ -12,6 +12,7 @@ import { artUrl } from '../../render/assets';
 import { dailyTitle, goalsAttention } from './GoalsSheet';
 import type { StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
+import { FriendsIcon, useFriends } from './friendsUi';
 import { IconBolt, IconBox, IconClose, IconCoin, IconCrown, IconFactory, IconGear, IconGift, IconLab, IconLift, IconManager, IconQuest, IconStats, IconTruck, IconWatch } from '../icons';
 
 /* ------------------------------------------------------------------ */
@@ -233,7 +234,7 @@ function DailyCard({ onOpenGoals }: { onOpenGoals: () => void }) {
   );
 }
 
-export function BottomNav({ onOpen, refEl }: { onOpen: (what: 'overview' | 'managers' | 'quests' | 'contracts' | 'research' | 'stats') => void; refEl: React.Ref<HTMLDivElement> }) {
+export function BottomNav({ onOpen, refEl }: { onOpen: (what: 'overview' | 'managers' | 'quests' | 'contracts' | 'research' | 'stats' | 'friends') => void; refEl: React.Ref<HTMLDivElement> }) {
   useGameVersion();
   const store = useStore();
   const s = store.state;
@@ -243,6 +244,7 @@ export function BottomNav({ onOpen, refEl }: { onOpen: (what: 'overview' | 'mana
   const labIdle = s.research.open && !s.research.active && RESEARCH.some((n) => whyNot(s, n.id) === null);
   const ca = s.contracts.active;
   const contractAttention = s.contracts.open && (ca ? ca.status !== 'active' : s.contracts.offers.some(Boolean));
+  const friendRequests = useFriends()?.incoming ?? 0;
   return (
     <nav className="nav panel" ref={refEl}>
       <button onClick={() => onOpen('overview')} data-testid="nav-overview">
@@ -269,7 +271,12 @@ export function BottomNav({ onOpen, refEl }: { onOpen: (what: 'overview' | 'mana
         Labor
         {labIdle && <span className="dot" />}
       </button>
-      <button onClick={() => onOpen('stats')}>
+      <button onClick={() => onOpen('friends')} data-testid="nav-friends">
+        <FriendsIcon size={28} />
+        Freunde
+        {friendRequests > 0 && <span className="dot" />}
+      </button>
+      <button onClick={() => onOpen('stats')} data-testid="nav-stats">
         <IconStats size={30} />
         Statistik
       </button>

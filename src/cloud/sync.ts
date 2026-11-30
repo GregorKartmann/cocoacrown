@@ -1,5 +1,6 @@
 import { AUTH_STORAGE_KEY, CLOUD, PROVIDER_NAME, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
+import type { SocialBackend } from './social';
 
 export type CloudStatus = 'unavailable' | 'signedOut' | 'connecting' | 'synced' | 'saving' | 'conflict' | 'error';
 
@@ -148,6 +149,12 @@ export class CloudSync {
   private async api(): Promise<CloudBackend> {
     this.backend ??= await this.loadBackend();
     return this.backend;
+  }
+
+  /** The friends functions of the server, once signed in. */
+  async socialBackend(): Promise<SocialBackend | null> {
+    if (!this.user) return null;
+    return (await this.api()).social ?? null;
   }
 
   /* ---------------- lifecycle ---------------- */

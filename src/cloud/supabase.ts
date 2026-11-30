@@ -1,5 +1,6 @@
 import { AUTH_STORAGE_KEY, CLOUD, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
+import type { ClaimResult, RequestResult, SocialBackend, SocialData } from './social';
 
 interface Row {
   data: string;
@@ -29,8 +30,24 @@ export async function supabaseBackend(): Promise<CloudBackend> {
   const fail = (what: string, e: { message?: string } | null) => {
     if (e) throw new Error(`${what}: ${e.message ?? 'unbekannter Fehler'}`);
   };
+  const call = async <T>(fn: string, args: Record<string, unknown>, what: string): Promise<T> => {
+    const { data, error } = await sb.rpc(fn, args);
+    fail(what, error);
+    return data as T;
+  };
+  const social: SocialBackend = {
+    social: (summary) => call<SocialData>('cc_social', { p_summary: summary }, 'Freunde laden'),
+    claimName: (name) => call<ClaimResult>('cc_claim_name', { p_name: name }, 'Spielername festlegen'),
+    request: (username) => call<RequestResult>('cc_friend_request', { p_username: username }, 'Anfrage senden'),
+    answer: async (id, accept) => (await call<{ ok: boolean }>('cc_friend_answer', { p_id: id, p_accept: accept }, 'Anfrage beantworten')).ok,
+    remove: async (userId) => (await call<{ ok: boolean }>('cc_friend_remove', { p_user: userId }, 'Freund entfernen')).ok,
+    deleteProfile: async () => {
+      await call('cc_profile_delete', {}, 'Profil löschen');
+    },
+  };
   return {
     redirects: true,
+    social,
     async session(): Promise<CloudUser | null> {
       const { data, error } = await sb.auth.getSession();
       fail('Anmeldung', error);

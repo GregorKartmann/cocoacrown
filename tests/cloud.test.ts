@@ -266,3 +266,64 @@ describe('Cloud-Spielstand im Spiel', () => {
     expect(text.length).toBeLessThan(2_000_000);
   });
 });
+
+describe('Freunde (0.14.0)', () => {
+  async function signedIn(server: FakeServer, provider: 'google' | 'discord', play = 5000) {
+    const dev = new Device(`${provider}:${play}`, play);
+    const { sync } = setup(server, dev);
+    const { Friends } = await import('../src/cloud/friends');
+    const friends = new Friends(sync, () => dev.summary(), () => clock);
+    await sync.signIn(provider);
+    await settle();
+    // the cloud listener starts a refresh; wait for it
+    for (let i = 0; i < 5 && friends.loading; i++) await settle();
+    await friends.refresh();
+    return { sync, friends, dev };
+  }
+
+  it('Discord-Spieler bekommen ihren Namen automatisch, Google-Spieler wählen einen', async () => {
+    const server = fakeServer();
+    const d = await signedIn(server, 'discord');
+    expect(d.friends.data?.me).toEqual({ username: 'testspielerin', provider: 'discord' });
+    server.session = null;
+    const g = await signedIn(server, 'google');
+    expect(g.friends.data?.me).toBeNull();
+    expect(await g.friends.claimName('X')).toContain('3 bis 20 Zeichen');
+    expect(await g.friends.claimName('testspielerin')).toBe('Diesen Namen hat schon jemand.');
+    expect(await g.friends.claimName('Gregor')).toBeNull();
+    expect(g.friends.data?.me?.username).toBe('gregor');
+  });
+
+  it('Anfrage über den Namen, Annahme auf der anderen Seite, Fortschritt sichtbar', async () => {
+    const server = fakeServer();
+    const d = await signedIn(server, 'discord');
+    server.session = null;
+    const g = await signedIn(server, 'google', 7200);
+    await g.friends.claimName('gregor');
+    expect(await g.friends.request('niemand')).toBe(false);
+    expect(g.friends.notice?.text).toContain('Niemand heißt');
+    expect(await g.friends.request('TestSpielerin')).toBe(true);
+    expect(g.friends.notice).toEqual({ text: 'Anfrage an testspielerin gesendet.', good: true });
+    expect(g.friends.data?.outgoing.map((r) => r.username)).toEqual(['testspielerin']);
+    // the Discord player (same fake server) sees and accepts it
+    server.session = { id: 'u-discord', name: 'Testspielerin', provider: 'discord' };
+    await d.friends.refresh();
+    expect(d.friends.incoming).toBe(1);
+    await d.friends.answer(d.friends.data!.incoming[0].id, true);
+    expect(d.friends.data?.friends.map((f) => f.username)).toEqual(['gregor']);
+    expect(d.friends.data?.friends[0].summary.playSeconds).toBe(7200);
+    // and removes it again
+    await d.friends.remove(d.friends.data!.friends[0].user_id);
+    expect(d.friends.data?.friends).toEqual([]);
+  });
+
+  it('abgemeldet: keine Daten; Abmelden leert die Liste', async () => {
+    const server = fakeServer();
+    const d = await signedIn(server, 'discord');
+    expect(d.friends.data).not.toBeNull();
+    await d.sync.signOut();
+    await settle();
+    expect(d.friends.data).toBeNull();
+    expect(d.friends.signedIn).toBe(false);
+  });
+});

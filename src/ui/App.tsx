@@ -12,7 +12,8 @@ import { StationSheet, UnlockSheet } from './components/StationSheet';
 import { HireReveal, ManagerSheet, stationName } from './components/ManagerSheet';
 import { OverviewSheet, SettingsSheet, StatsSheet } from './components/MenuSheets';
 import { CloudConflictDialog } from './components/CloudPanel';
-import { getCloud } from '../cloud';
+import { FriendsSheet } from './components/FriendsSheet';
+import { getCloud, getFriends } from '../cloud';
 import { GoalsSheet } from './components/GoalsSheet';
 import { MilestoneBanner } from './components/MilestoneBanner';
 import { CITY_BY_ID, STAR_BONUS_BY_ID } from '../config/filialen';
@@ -42,7 +43,8 @@ type SheetState =
   | { kind: 'research' }
   | { kind: 'winter' }
   | { kind: 'contracts' }
-  | { kind: 'settings' };
+  | { kind: 'settings' }
+  | { kind: 'friends' };
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -110,6 +112,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
       (window as unknown as { __cc: unknown }).__cc = {
         store,
         cloud: getCloud,
+        friends: getFriends,
         positions: () => world.debugPositions(),
         give: (v: number) => {
           store.state.money = store.state.money.add(v);
@@ -473,6 +476,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         {sheet?.kind === 'contracts' && <ContractsSheet onClose={close} />}
         {sheet?.kind === 'research' && <ResearchSheet onClose={close} />}
         {sheet?.kind === 'winter' && <WinterSheet onClose={close} />}
+        {sheet?.kind === 'friends' && <FriendsSheet onClose={close} />}
         {sheet?.kind === 'settings' && (
           <SettingsSheet
             onClose={close}

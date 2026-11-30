@@ -1,4 +1,5 @@
 import type { CloudProvider } from '../config/cloud';
+import type { SocialBackend } from './social';
 
 export interface CloudUser {
   id: string;
@@ -40,4 +41,6 @@ export interface CloudBackend {
   /** Writes only if the row is still at `ifUpdatedAt`; resolves to the new updatedAt, or null on a conflict. */
   update(userId: string, data: string, summary: CloudSummary, ifUpdatedAt: string): Promise<string | null>;
   remove(userId: string): Promise<void>;
+  /** Friends functions (0.14.0). */
+  readonly social?: SocialBackend;
 }

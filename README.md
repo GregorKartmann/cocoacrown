@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.13.1 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase).
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.14.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) und Freunden.
 
 ## Starten
 
@@ -85,3 +85,11 @@ Login und Cloud-Spielstand laufen über Supabase (`src/config/cloud.ts`: Projekt
 - Konflikte erkennt das Spiel über `updated_at`: Ein Upload geht nur durch, wenn seit dem letzten Abgleich niemand anderes geschrieben hat. Sonst wählt der Spieler zwischen Gerät und Cloud.
 - Die Supabase-Bibliothek wird nur geladen, wenn eine Sitzung besteht oder jemand sich anmeldet.
 - Für Tests: `?debug&cloudfake` ersetzt den Server durch einen Testserver im Browser-Speicher.
+
+## Freunde (ab 0.14.0) und Supabase-SQL
+
+Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql`, `002_freunde.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
+
+- `profiles`: Spielername je Konto. Discord-Spieler bekommen ihren Discord-Namen (`full_name` aus den Anmeldedaten), Google-Spieler wählen 3–20 Zeichen.
+- `friendships`: Anfragen und Freundschaften. Gelesen und geschrieben wird nur über die Funktionen `cc_social`, `cc_claim_name`, `cc_friend_request`, `cc_friend_answer`, `cc_friend_remove`, `cc_profile_delete`.
+- Freunde sehen Spielername und Fortschritt (Stadt, Etagen, Kronen, Sterne, Spielzeit), nie die E-Mail-Adresse.

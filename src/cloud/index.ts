@@ -4,8 +4,15 @@ import type { GameStore } from '../game/GameStore';
 import { APP_VERSION } from '../ui/devStatus';
 import type { CloudBackend, CloudSummary } from './backend';
 import { CloudSync, hasAuthParams } from './sync';
+import { Friends } from './friends';
 
 let instance: CloudSync | null = null;
+let friends: Friends | null = null;
+
+/** Friends of the signed-in player (0.14.0). */
+export function getFriends(): Friends | null {
+  return friends;
+}
 
 /** The cloud sync of this page (null before the game has booted). */
 export function getCloud(): CloudSync | null {
@@ -86,8 +93,12 @@ export function startCloud(store: GameStore): CloudSync {
       cleanUrl,
     },
   );
+  friends = new Friends(instance, () => summaryOf(store));
   void instance.start();
-  setInterval(() => instance?.tick(), 15_000);
+  setInterval(() => {
+    instance?.tick();
+    friends?.tick();
+  }, 15_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void instance?.upload();
   });

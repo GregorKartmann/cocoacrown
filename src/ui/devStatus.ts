@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.13.1 (Schatzkammer auf schmalen iPhones, Login mit Google und Discord)';
+export const APP_VERSION = '0.14.0 (Freunde über Discord- oder Spielernamen)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [
@@ -22,4 +22,6 @@ export const DEV_STATUS: { text: string; done: boolean }[] = [
   { text: '0.8.1: Oberhaus-Logistik ×8, späte Aufzug-/Versand-Meilensteine, Kronen zählen ab dem letzten Verkauf', done: true },
   { text: 'Weitere Saison-Events', done: false },
   { text: '0.13.0: Login mit Google oder Discord, Cloud-Spielstand mit Auswahl bei zwei Ständen', done: true },
+  { text: '0.14.0: Freunde über Discord- oder Spielernamen, Anfragen, Freundesliste mit Fortschritt', done: true },
+  { text: 'Holding mit Freunden: Rollen, gemeinsame Stufen in vier Kategorien, Boni für alle', done: false },
 ];
