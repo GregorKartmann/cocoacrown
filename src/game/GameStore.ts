@@ -21,6 +21,8 @@ import type { CustomerId } from '../config/contracts';
 import type { TreasuryId } from '../config/treasury';
 import type { ShopItem } from '../config/winter';
 import { eventNow } from './clock';
+import { HOLDING_CATEGORIES, HOLDING_CATEGORY, MANAGER_POINTS, SHARE_MIN_INCOME, SHARE_SECONDS, type HoldingLevels, type HoldingResource } from '../config/holding';
+import { crownsFree } from '../sim/treasury';
 
 export type UiEvent =
   | { type: 'toast'; text: string; tone?: 'info' | 'good' | 'warn' | 'gold' }
@@ -287,6 +289,64 @@ export class GameStore {
     this.income.reset();
     this.offlineReport = null;
     if (!this.blockedByOtherTab) this.resume();
+    this.notify(true);
+  }
+
+  /* ---------------- holding (0.16.0) ---------------- */
+
+  /** One share costs a minute of the best income so far (never less than SHARE_MIN_INCOME per second). */
+  sharePrice(): Decimal {
+    const flow = analyzeFlow(this.state).income;
+    const best = D(Math.max(SHARE_MIN_INCOME, this.state.stats.records.bestIncome));
+    return Decimal.max(best, flow).mul(SHARE_SECONDS).floor();
+  }
+
+  holdingAvailable(res: HoldingResource): number {
+    const s = this.state;
+    switch (res) {
+      case 'anteile':
+        return Math.floor(Math.min(1e9, s.money.div(this.sharePrice()).toNumber()));
+      case 'manager':
+        return s.managers.reduce((a, m) => a + MANAGER_POINTS[m.rarity], 0);
+      case 'rezeptpunkte':
+        return s.research.points;
+      case 'bohnen':
+        return s.rewards.goldenBeans;
+      case 'kronen':
+        return crownsFree(s);
+    }
+  }
+
+  /** Takes a gift to the holding from the game, after the server booked it. */
+  holdingPay(res: HoldingResource, amount: number, managerId?: string): void {
+    const s = this.state;
+    if (res === 'anteile') s.money = Decimal.max(0, s.money.sub(this.sharePrice().mul(amount)));
+    else if (res === 'manager' && managerId) {
+      A.assignManager(s, managerId, null);
+      s.managers = s.managers.filter((m) => m.id !== managerId);
+    } else if (res === 'rezeptpunkte') s.research.points = Math.max(0, s.research.points - amount);
+    else if (res === 'bohnen') s.rewards.goldenBeans = Math.max(0, s.rewards.goldenBeans - amount);
+    else if (res === 'kronen') s.prestige.crowns = Math.max(s.prestige.spent, s.prestige.crowns - amount);
+    this.persist(true);
+    this.notify(true);
+  }
+
+  /** Holding levels from the server: kept in the save for the bonuses; new levels are announced. */
+  setHoldingLevels(levels: HoldingLevels, name: string | null): void {
+    const h = this.state.holding;
+    for (const c of HOLDING_CATEGORIES) {
+      const now = levels[c] ?? 0;
+      const before = h.levels[c] ?? 0;
+      if (now > before && h.name === name && name) {
+        const def = HOLDING_CATEGORY[c];
+        this.emit({ type: 'toast', text: `${name}: ${def.name} Stufe ${now}, ${def.bonusText(def.perLevel * now)}`, tone: 'gold' });
+      }
+    }
+    const changed = HOLDING_CATEGORIES.some((c) => (levels[c] ?? 0) !== (h.levels[c] ?? 0)) || h.name !== name;
+    if (!changed) return;
+    this.state.holding = { levels: Object.fromEntries(HOLDING_CATEGORIES.filter((c) => (levels[c] ?? 0) > 0).map((c) => [c, levels[c]])), name };
+    this.income.reset();
+    this.persist(false);
     this.notify(true);
   }
 

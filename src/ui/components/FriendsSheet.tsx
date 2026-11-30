@@ -4,7 +4,7 @@ import type { Friends } from '../../cloud/friends';
 import type { SocialFriend } from '../../cloud/social';
 import { Sheet } from './Hud';
 import { useCloud } from './CloudPanel';
-import { FriendsIcon, HoldingIcon, useFriends } from './friendsUi';
+import { FriendsIcon, HoldingCrest, useFriends } from './friendsUi';
 import { HoldingTab } from './HoldingPanel';
 
 function seenText(iso: string | undefined): string {
@@ -279,7 +279,7 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
     <Sheet
       title={friends?.holding?.holding?.name ?? 'Holding'}
       sub={friends?.data?.me ? `als ${friends.data.me.username}` : undefined}
-      icon={tab === 'friends' ? <FriendsIcon size={40} /> : <HoldingIcon size={44} />}
+      icon={tab === 'friends' ? <FriendsIcon size={40} /> : <HoldingCrest size={46} />}
       onClose={onClose}
     >
       <div data-testid="friends-sheet">{body()}</div>

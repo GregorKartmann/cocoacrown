@@ -1,6 +1,6 @@
 import { AUTH_STORAGE_KEY, CLOUD, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
-import type { ClaimResult, HoldingData, HoldingResult, RequestResult, SocialBackend, SocialData } from './social';
+import type { ClaimResult, ContributeResult, HoldingData, HoldingResult, RequestResult, SocialBackend, SocialData } from './social';
 
 interface Row {
   data: string;
@@ -55,6 +55,8 @@ export async function supabaseBackend(): Promise<CloudBackend> {
     setRole: (userId, role) => call<HoldingResult>('cc_holding_role', { p_user: userId, p_role: role }, 'Rolle ändern'),
     transfer: (userId) => call<HoldingResult>('cc_holding_transfer', { p_user: userId }, 'Leitung übergeben'),
     disband: () => call<HoldingResult>('cc_holding_disband', {}, 'Holding auflösen'),
+    contribute: (category, resource, amount) =>
+      call<ContributeResult>('cc_holding_contribute', { p_category: category, p_resource: resource, p_amount: amount }, 'Beitragen'),
   };
   return {
     redirects: true,

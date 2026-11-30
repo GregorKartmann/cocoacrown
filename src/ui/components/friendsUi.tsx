@@ -23,7 +23,17 @@ export function FriendsIcon({ size = 28 }: { size?: number }) {
   );
 }
 
-/** Placeholder crest of a holding until it has painted art of its own. */
+/** Menu icon of the holding (0.16.0 art). */
 export function HoldingIcon({ size = 28 }: { size?: number }) {
-  return <img className="icon-img holding-icon" src={artUrl('vertraege/symbole/ruf')} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
+  return <img className="icon-img holding-icon" src={artUrl('holding/navigation')} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
+}
+
+/** The holding's crest, for headers. */
+export function HoldingCrest({ size = 56 }: { size?: number }) {
+  return <img className="icon-img holding-crest" src={artUrl('holding/wappen')} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
+}
+
+/** Painted role badge: Gründer, Vize, Mitglied. */
+export function RoleBadge({ role, size = 18 }: { role: 'gruender' | 'vize' | 'mitglied'; size?: number }) {
+  return <img className="icon-img role-badge" src={artUrl(`holding/rollen/${role}`)} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
 }

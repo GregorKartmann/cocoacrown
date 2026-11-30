@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.15.0 (Holding mit Freunden: gründen, einladen, Rollen)';
+export const APP_VERSION = '0.16.0 (Holding-Stufen: gemeinsam ausbauen, Boni für alle)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [
@@ -24,5 +24,5 @@ export const DEV_STATUS: { text: string; done: boolean }[] = [
   { text: '0.13.0: Login mit Google oder Discord, Cloud-Spielstand mit Auswahl bei zwei Ständen', done: true },
   { text: '0.14.0: Freunde über Discord- oder Spielernamen, Anfragen, Freundesliste mit Fortschritt', done: true },
   { text: '0.15.0: Holding mit Freunden gründen, einladen, Gründer/Vize/Mitglied, bis 15 Mitglieder', done: true },
-  { text: 'Holding-Stufen in vier Kategorien mit Beiträgen und Boni für alle', done: false },
+  { text: '0.16.0: Holding-Stufen in vier Kategorien, Beiträge aus Geld, Managern, Rezeptpunkten, Bohnen und Kronen, Boni für alle', done: true },
 ];

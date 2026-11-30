@@ -8,6 +8,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import SAVES_SQL from '../supabase/001_saves.sql?raw';
 import FRIENDS_SQL from '../supabase/002_freunde.sql?raw';
 import HOLDING_SQL from '../supabase/003_holding.sql?raw';
+import STAGES_SQL from '../supabase/004_holding_stufen.sql?raw';
+import { HOLDING_CATEGORIES, HOLDING_MAX_LEVEL, HOLDING_RESOURCE, stageNeeds } from '../src/config/holding';
 
 const AUTH_STUB = `
 create role anon nologin;
@@ -68,7 +70,8 @@ beforeAll(async () => {
   `);
   await db.exec(SAVES_SQL);
   await db.exec(FRIENDS_SQL);
-  await db.exec(HOLDING_SQL); // the friends tests must still pass with 0.15.0 applied
+  await db.exec(HOLDING_SQL); // the friends tests must still pass with 0.15.0 and 0.16.0 applied
+  await db.exec(STAGES_SQL);
 });
 
 describe('Supabase-SQL 0.14.0: Spielernamen und Freunde', () => {
@@ -169,6 +172,7 @@ describe('Supabase-SQL 0.15.0: Holding', () => {
     await db.exec(SAVES_SQL);
     await db.exec(FRIENDS_SQL);
     await db.exec(HOLDING_SQL);
+    await db.exec(STAGES_SQL);
     for (const [n, id] of Object.entries(P)) await rpc(id, 'cc_claim_name', '$1', [n]);
     // gina is friends with everyone, hugo with ida
     for (const [n, id] of Object.entries(P)) if (n !== 'gina') await rpc(P.gina, 'cc_friend_request', '$1', [n]).then(() => rpc(id, 'cc_friend_request', '$1', ['gina']));
@@ -288,5 +292,95 @@ describe('Supabase-SQL 0.15.0: Holding', () => {
     expect(await as(P.uwe, `update public.holding_members set role = 'gruender' returning user_id`)).toEqual([]);
     await expect(as(null, 'select public.cc_holding()')).rejects.toThrow(/permission denied/);
     await expect(as(P.uwe, `select public.cc_holding_remove_member('${P.vera}')`)).rejects.toThrow(/permission denied/);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+
+describe('Supabase-SQL 0.16.0: Holding-Stufen und Beiträge', () => {
+  const A = '20000000-0000-0000-0000-00000000000a';
+  const B = '20000000-0000-0000-0000-00000000000b';
+  const C = '20000000-0000-0000-0000-00000000000c';
+  let hid = '';
+  beforeAll(async () => {
+    db = new PGlite();
+    await db.exec(AUTH_STUB);
+    await db.exec(`insert into auth.users (id, raw_app_meta_data) values ('${A}', '{"provider":"google"}'), ('${B}', '{"provider":"google"}'), ('${C}', '{"provider":"google"}')`);
+    for (const f of [SAVES_SQL, FRIENDS_SQL, HOLDING_SQL, STAGES_SQL]) await db.exec(f);
+    await rpc(A, 'cc_claim_name', '$1', ['anna']);
+    await rpc(B, 'cc_claim_name', '$1', ['bert']);
+    await rpc(C, 'cc_claim_name', '$1', ['carl']);
+    await rpc(A, 'cc_friend_request', '$1', ['bert']);
+    await rpc(B, 'cc_friend_request', '$1', ['anna']);
+    hid = (await rpc(A, 'cc_holding_found', '$1', ['Kakao AG'])).id as string;
+    await rpc(A, 'cc_holding_invite', '$1', [B]);
+    await rpc(B, 'cc_holding_answer', '$1, true', [hid]);
+  });
+  const give = (u: string, cat: string, res: string, n: number) => rpc(u, 'cc_holding_contribute', '$1, $2, $3', [cat, res, n]);
+  const holding = async (u: string) => (await rpc(u, 'cc_holding', '')).holding as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it('die Stufentabelle stimmt mit src/config/holding.ts überein, die Limits auch', async () => {
+    const rows = (await db.query<{ category: string; level: number; resource: string; amount: number }>('select * from public.holding_stages')).rows;
+    const expected = HOLDING_CATEGORIES.flatMap((c) =>
+      Array.from({ length: HOLDING_MAX_LEVEL }, (_, i) => Object.entries(stageNeeds(c, i + 1)).map(([resource, amount]) => ({ category: c, level: i + 1, resource, amount }))).flat(),
+    );
+    const key = (r: { category: string; level: number; resource: string }) => `${r.category}/${r.level}/${r.resource}`;
+    expect(rows.map((r) => `${key(r)}=${r.amount}`).sort()).toEqual(expected.map((r) => `${key(r)}=${r.amount}`).sort());
+    const limits = (await db.query<{ resource: string; per_day: number }>('select * from public.holding_limits')).rows;
+    expect(Object.fromEntries(limits.map((l) => [l.resource, l.per_day]))).toEqual(Object.fromEntries(Object.values(HOLDING_RESOURCE).map((r) => [r.id, r.perDay])));
+  });
+
+  it('Beiträge füllen die Stufe; fertig heißt Stufe hoch und neuer Fortschritt', async () => {
+    expect(await give(C, 'produktion', 'anteile', 10)).toEqual({ ok: false, error: 'not_member' });
+    expect(await give(A, 'produktion', 'bohnen', 1)).toEqual({ ok: false, error: 'not_needed' });
+    expect(await give(A, 'werbung', 'anteile', 1)).toEqual({ ok: false, error: 'invalid_category' });
+    expect(await give(A, 'produktion', 'anteile', 0)).toEqual({ ok: false, error: 'invalid_amount' });
+    // more than the stage needs: only the missing 60 count
+    expect(await give(A, 'produktion', 'anteile', 500)).toEqual({ ok: true, accepted: 60, level: 0, up: false });
+    expect(await give(B, 'produktion', 'anteile', 5)).toEqual({ ok: false, error: 'stage_full' });
+    expect((await holding(B)).progress).toEqual({ produktion: { anteile: 60 } });
+    expect(await give(B, 'produktion', 'manager', 2)).toEqual({ ok: true, accepted: 2, level: 0, up: false });
+    // a manager counts whole, even past the need (3)
+    expect(await give(A, 'produktion', 'manager', 4)).toEqual({ ok: true, accepted: 4, level: 1, up: true });
+    const h = await holding(A);
+    expect(h.levels).toEqual({ produktion: 1 });
+    expect(h.progress).toEqual({});
+    expect(h.totals).toEqual([
+      { user_id: A, username: 'anna', given: { anteile: 60, manager: 4 } },
+      { user_id: B, username: 'bert', given: { manager: 2 } },
+    ]);
+    expect(h.today).toEqual({ anteile: 60, manager: 4 });
+    expect(h.log.map((x: { username: string; resource: string; amount: number }) => `${x.username}:${x.resource}:${x.amount}`)).toEqual(['anna:manager:4', 'bert:manager:2', 'anna:anteile:60']);
+  });
+
+  it('Tageslimit je Spieler und Ressource über 24 Stunden', async () => {
+    // anna already gave 60 shares today; the limit is 600
+    let total = 60;
+    while (total < 600) {
+      const r = await give(A, 'vertrieb', 'anteile', 1000);
+      if (!r.ok) {
+        // the running stage is full: complete it with crowns and go on
+        expect(r).toEqual({ ok: false, error: 'stage_full' });
+        await give(A, 'vertrieb', 'kronen', 1000);
+        continue;
+      }
+      total += r.accepted as number;
+    }
+    expect(total).toBe(600);
+    expect(await give(A, 'logistik', 'anteile', 1)).toEqual({ ok: false, error: 'daily_limit', left: 0 });
+    expect(await give(B, 'logistik', 'anteile', 1)).toMatchObject({ ok: true, accepted: 1 });
+    // a manager worth more than what is left today is refused instead of cut
+    await db.exec(`insert into public.holding_contributions (holding_id, user_id, category, resource, amount) values ('${hid}', '${B}', 'produktion', 'manager', 36)`);
+    expect(await give(B, 'produktion', 'manager', 4)).toEqual({ ok: false, error: 'daily_limit', left: 2 }); // 2 + 36 + 4 > 40
+    expect(await give(B, 'produktion', 'manager', 2)).toMatchObject({ ok: true, accepted: 2 });
+  });
+
+  it('höchste Stufe; Tabellen nur über die Funktionen', async () => {
+    await db.exec(`update public.holdings set levels = levels || '{"forschung": 10}'::jsonb where id = '${hid}'`);
+    expect(await give(B, 'forschung', 'rezeptpunkte', 5)).toEqual({ ok: false, error: 'max_level' });
+    expect(await as(B, 'select * from public.holding_contributions')).toEqual([]);
+    expect((await as(B, 'select count(*)::int as n from public.holding_stages'))[0]).toEqual({ n: 76 });
+    expect(await as(B, `update public.holdings set levels = '{"produktion": 10}'::jsonb returning id`)).toEqual([]);
+    await expect(as(null, `select public.cc_holding_contribute('produktion', 'anteile', 1)`)).rejects.toThrow(/permission denied/);
   });
 });

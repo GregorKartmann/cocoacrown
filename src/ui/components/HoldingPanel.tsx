@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { formatDuration } from '../../core/format';
 import { holdingAction, type Friends } from '../../cloud/friends';
 import { HOLDING_MAX, ROLE_NAME, VIZE_MAX, type HoldingInfo, type HoldingMember } from '../../cloud/social';
-import { HoldingIcon } from './friendsUi';
+import { HoldingCrest, RoleBadge } from './friendsUi';
+import { HoldingGifts, HoldingStages } from './HoldingStages';
 
 function seen(iso: string | null): string {
   if (!iso) return '';
@@ -51,7 +52,10 @@ function MemberCard({ f, h, m, open, onToggle }: { f: Friends; h: HoldingInfo; m
       <button className="member-main" onClick={actions ? onToggle : undefined} aria-expanded={actions ? open : undefined}>
         <span className="friend-main">
           <span>
-            <b>{m.username}</b> <span className={`role-pill ${m.role}`}>{ROLE_NAME[m.role]}</span>
+            <b>{m.username}</b>{' '}
+            <span className={`role-pill ${m.role}`}>
+              <RoleBadge role={m.role} size={15} /> {ROLE_NAME[m.role]}
+            </span>
             {me && <small className="friend-via"> · du</small>}
           </span>
           <span className="friend-line">{progress(m)}</span>
@@ -178,12 +182,12 @@ export function HoldingTab({ friends: f, onFriends }: { friends: Friends; onFrie
         )}
         <div className="friends-box holding-found">
           <div className="holding-hero">
-            <HoldingIcon size={64} />
+            <HoldingCrest size={72} />
             <span>
               <b className="cloud-title">Eine Holding gründen</b>
               <span className="cloud-text">
-                Schließt euch mit Freunden zusammen: bis zu {HOLDING_MAX} Mitglieder mit Gründer, bis zu {VIZE_MAX} Vize und Mitgliedern. Mit dem nächsten Update
-                baut ihr die Holding gemeinsam in vier Kategorien aus und schaltet Boni für alle frei.
+                Schließt euch mit Freunden zusammen: bis zu {HOLDING_MAX} Mitglieder mit Gründer, bis zu {VIZE_MAX} Vize und Mitgliedern. Gemeinsam baut ihr
+                die Holding in Produktion, Logistik, Vertrieb und Forschung aus, und jede Stufe gibt allen einen kleinen Bonus.
               </span>
             </span>
           </div>
@@ -206,7 +210,7 @@ export function HoldingTab({ friends: f, onFriends }: { friends: Friends; onFrie
     <div data-testid="holding-panel">
       {notice}
       <div className="friends-box holding-head" data-testid="holding-head">
-        <HoldingIcon size={56} />
+        <HoldingCrest size={60} />
         <span className="holding-head-text">
           <b data-testid="holding-name">{h.name}</b>
           <small>
@@ -234,13 +238,7 @@ export function HoldingTab({ friends: f, onFriends }: { friends: Friends; onFrie
           />
         </div>
       )}
-      <div className="friends-box holding-soon">
-        <b className="cloud-title">Holding-Stufen kommen bald</b>
-        <span className="cloud-text">
-          Mit dem nächsten Update baut ihr die Holding in Produktion, Logistik, Vertrieb und Forschung aus. Jeder steuert Geld, Manager, Rezeptpunkte, Goldene Bohnen
-          oder Kronen bei, jede Stufe gibt allen Mitgliedern einen kleinen Bonus.
-        </span>
-      </div>
+      <HoldingStages f={f} h={h} />
       {invites.length > 0 && (
         <>
           <div className="section-title">Einladungen an dich</div>
@@ -300,6 +298,8 @@ export function HoldingTab({ friends: f, onFriends }: { friends: Friends; onFrie
           ))}
         </>
       )}
+
+      <HoldingGifts h={h} />
 
       <div className="holding-exit">
         <ConfirmButton

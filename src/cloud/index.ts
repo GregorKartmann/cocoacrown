@@ -93,7 +93,12 @@ export function startCloud(store: GameStore): CloudSync {
       cleanUrl,
     },
   );
-  friends = new Friends(instance, () => summaryOf(store));
+  friends = new Friends(instance, () => summaryOf(store), undefined, {
+    available: (res) => store.holdingAvailable(res),
+    sharePrice: () => store.sharePrice(),
+    pay: (res, amount, managerId) => store.holdingPay(res, amount, managerId),
+    setLevels: (levels, name) => store.setHoldingLevels(levels, name),
+  });
   void instance.start();
   setInterval(() => {
     instance?.tick();

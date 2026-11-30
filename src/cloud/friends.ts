@@ -1,5 +1,19 @@
+import type { Decimal } from '../core/num';
+import { HOLDING_CATEGORY, HOLDING_RESOURCE, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
 import type { CloudSummary } from './backend';
-import { claimError, holdingError, requestMessage, type HoldingData, type HoldingResult, type SocialBackend, type SocialData } from './social';
+import { claimError, contributeError, holdingError, requestMessage, type HoldingData, type HoldingResult, type SocialBackend, type SocialData } from './social';
+
+/** What the holding needs from the running game (GameStore in the app, a stub in tests). */
+export interface HoldingGame {
+  /** How much of a resource the player can give right now (shares: how many they can pay for). */
+  available(res: HoldingResource): number;
+  /** Price of one share. */
+  sharePrice(): Decimal;
+  /** Takes what the server accepted from the game (a manager by id). */
+  pay(res: HoldingResource, amount: number, managerId?: string): void;
+  /** Keeps the holding levels in the save (bonuses) and announces new levels. */
+  setLevels(levels: HoldingLevels, name: string | null): void;
+}
 import type { CloudSync } from './sync';
 
 /** How often the friends list refreshes on its own (for new requests and the friends' progress). */
@@ -29,6 +43,7 @@ export class Friends {
     private cloud: CloudSync,
     private summary: () => CloudSummary,
     private now: () => number = () => Date.now(),
+    public game: HoldingGame | null = null,
   ) {
     cloud.subscribe(() => {
       const id = cloud.user?.id ?? null;
@@ -91,6 +106,7 @@ export class Friends {
       }
       this.data = data;
       this.holding = data.me ? await api.holding() : null;
+      if (data.me) this.game?.setLevels(this.holding?.holding?.levels ?? {}, this.holding?.holding?.name ?? null);
       this.error = null;
     } catch (e) {
       this.error = e instanceof Error ? e.message : 'Freunde konnten nicht geladen werden.';
@@ -152,6 +168,39 @@ export class Friends {
 
   deleteProfile(): Promise<void> {
     return this.act((api) => api.deleteProfile());
+  }
+
+  /**
+   * Gives to the holding (0.16.0). The game pays only after the server has
+   * booked the gift, and only as much as it accepted.
+   */
+  async contribute(cat: HoldingCategory, res: HoldingResource, amount: number, managerId?: string): Promise<boolean> {
+    const game = this.game;
+    const rdef = HOLDING_RESOURCE[res];
+    if (!game) return false;
+    if (!Number.isInteger(amount) || amount < 1 || (res !== 'manager' && amount > game.available(res))) {
+      this.holdingNotice = { text: `Dafür reichen deine ${rdef.name} nicht.`, good: false };
+      this.changed();
+      return false;
+    }
+    let ok = false;
+    try {
+      const r = await (await this.api()).contribute(cat, res, amount);
+      if (r.ok) {
+        ok = true;
+        game.pay(res, r.accepted, managerId);
+        const c = HOLDING_CATEGORY[cat];
+        const what = res === 'manager' ? `Manager (${r.accepted} ${r.accepted === 1 ? 'Punkt' : 'Punkte'})` : `${r.accepted.toLocaleString('de-DE')} ${r.accepted === 1 ? rdef.one : rdef.name}`;
+        this.holdingNotice = {
+          text: r.up ? `${what} für ${c.name}: Stufe ${r.level} erreicht, ${c.bonusText(c.perLevel * r.level)} für alle.` : `Danke! ${what} für ${c.name}.`,
+          good: true,
+        };
+      } else this.holdingNotice = { text: contributeError(r, rdef.name), good: false };
+    } catch (e) {
+      this.holdingNotice = { text: e instanceof Error ? e.message : 'Fehlgeschlagen.', good: false };
+    }
+    await this.refresh();
+    return ok;
   }
 }
 

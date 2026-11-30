@@ -1,4 +1,5 @@
 import { LAB_FLOOR, OFFLINE_HOURS, RESEARCH, RESEARCH_BY_ID, RESEARCH_POINTS, type ResearchId } from '../config/research';
+import { holdingFactor } from '../config/holding';
 import { MASTER, MASTER_BY_ID, isMaster, masterCost, masterDuration, type MasterId } from '../config/master';
 import type { GameState, ResearchState, SimContext } from './types';
 
@@ -32,21 +33,21 @@ export function rank(s: GameState, id: ResearchId): number {
 /* ------------------------------------------------------------------------- */
 
 export const R = {
-  floorSpeed: (s: GameState) => (1 + 0.06 * rank(s, 'schnellere_zyklen')) * mf(s, 'feinconche'),
+  floorSpeed: (s: GameState) => (1 + 0.06 * rank(s, 'schnellere_zyklen')) * mf(s, 'feinconche') * holdingFactor(s, 'produktion'),
   floorCost: (s: GameState) => 1 - 0.05 * rank(s, 'waermefuehrung'),
   floorYield: (s: GameState) => (1 + 0.25 * rank(s, 'chargengroesse')) * mf(s, 'doppelform'),
   shipCapacity: (s: GameState) => 1 + 0.1 * rank(s, 'lieferflotte'),
   buffer: (s: GameState) => 1 + 0.3 * rank(s, 'lagerkapazitaet'),
   offlineSeconds: (s: GameState) => OFFLINE_HOURS[Math.min(OFFLINE_HOURS.length - 1, rank(s, 'lagerkapazitaet'))] * 3600,
   logisticsSpeed: (s: GameState) => 1 + 0.15 * rank(s, 'routenplanung'),
-  researchTime: (s: GameState) => 1 - 0.08 * rank(s, 'rezeptentwicklung'),
+  researchTime: (s: GameState) => (1 - 0.08 * rank(s, 'rezeptentwicklung')) * holdingFactor(s, 'forschung'),
   goldenInterval: (s: GameState) => 1 - 0.06 * rank(s, 'qualitaetskontrolle'),
   goldenReward: (s: GameState) => 1 + 0.2 * rank(s, 'qualitaetskontrolle'),
   skillDuration: (s: GameState) => 1 + 0.2 * rank(s, 'meisterrezept'),
   skillCooldown: (s: GameState) => 1 - 0.1 * rank(s, 'meisterrezept'),
-  price: (s: GameState) => (1 + 0.06 * rank(s, 'verkaufsstellen')) * mf(s, 'edelkakao'),
-  /** Lift and van capacity from the Kühlkette. */
-  coldChain: (s: GameState) => mf(s, 'kuehlkette'),
+  price: (s: GameState) => (1 + 0.06 * rank(s, 'verkaufsstellen')) * mf(s, 'edelkakao') * holdingFactor(s, 'vertrieb'),
+  /** Lift and van capacity from the Kühlkette and the holding's Logistik (0.16.0). */
+  coldChain: (s: GameState) => mf(s, 'kuehlkette') * holdingFactor(s, 'logistik'),
   /** Contract pay from the Meistersiegel. */
   contractPay: (s: GameState) => mf(s, 'meistersiegel'),
   perCrownBonus: (s: GameState) => 0.01 * rank(s, 'markensiegel'),

@@ -1,5 +1,6 @@
 import { AUTH_STORAGE_KEY, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
+import { HOLDING_MAX_LEVEL, HOLDING_RESOURCE, stageNeeds, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
 import { HOLDING_MAX, HOLDING_NAME_RULE, VIZE_MAX, type ClaimResult, type HoldingData, type HoldingResult, type HoldingRole, type RequestResult, type SocialBackend, type SocialData } from './social';
 
 interface FakeProfile {
@@ -13,6 +14,9 @@ interface FakeHolding {
   id: string;
   name: string;
   at: string;
+  levels?: HoldingLevels;
+  progress?: Partial<Record<HoldingCategory, Partial<Record<HoldingResource, number>>>>;
+  gifts?: { user: string; category: HoldingCategory; resource: HoldingResource; amount: number; at: number }[];
   members: { user: string; role: HoldingRole; at: string }[];
   invites: { user: string; by: string; at: string }[];
 }
@@ -260,7 +264,13 @@ function leaveHolding(server: FakeServer, uid: string): string | null {
   return server.profiles[heir.user]?.username ?? null;
 }
 
-function fakeHolding(server: FakeServer, me: () => string, persist: () => void, stamp: () => string, call: (n: string) => void): Pick<SocialBackend, 'holding' | 'found' | 'rename' | 'invite' | 'withdraw' | 'answerInvite' | 'leave' | 'kick' | 'setRole' | 'transfer' | 'disband'> {
+function fakeHolding(
+  server: FakeServer,
+  me: () => string,
+  persist: () => void,
+  stamp: () => string,
+  call: (n: string) => void,
+): Pick<SocialBackend, 'holding' | 'found' | 'rename' | 'invite' | 'withdraw' | 'answerInvite' | 'leave' | 'kick' | 'setRole' | 'transfer' | 'disband' | 'contribute'> {
   const norm = (n: string) => n.trim().replace(/\s+/g, ' ');
   const valid = (n: string) => n.length >= 3 && n.length <= 24 && HOLDING_NAME_RULE.test(n);
   const friends = (a: string, b: string) => server.friendships.some((f) => f.status === 'accepted' && ((f.requester === a && f.addressee === b) || (f.requester === b && f.addressee === a)));
@@ -294,6 +304,22 @@ function fakeHolding(server: FakeServer, me: () => string, persist: () => void, 
             .sort((a, b) => roleOrder(a.role) - roleOrder(b.role) || a.at.localeCompare(b.at))
             .map((y) => ({ user_id: y.user, username: name(y.user), provider: server.profiles[y.user]?.provider ?? '', role: y.role, joined_at: y.at, summary: server.profiles[y.user]?.summary ?? {}, seen: server.profiles[y.user]?.seen ?? null })),
           invited: h.invites.map((i) => ({ user_id: i.user, username: name(i.user), at: i.at })),
+          levels: { ...(h.levels ?? {}) },
+          progress: JSON.parse(JSON.stringify(h.progress ?? {})),
+          totals: [...new Set((h.gifts ?? []).map((g) => g.user))]
+            .map((user) => ({
+              user_id: user,
+              username: name(user),
+              given: (h.gifts ?? []).filter((g) => g.user === user).reduce<Partial<Record<HoldingResource, number>>>((a, g) => ({ ...a, [g.resource]: (a[g.resource] ?? 0) + g.amount }), {}),
+            }))
+            .sort((a, b) => a.username.localeCompare(b.username)),
+          today: (h.gifts ?? [])
+            .filter((g) => g.user === uid && g.at > server.clock - 86400_000)
+            .reduce<Partial<Record<HoldingResource, number>>>((a, g) => ({ ...a, [g.resource]: (a[g.resource] ?? 0) + g.amount }), {}),
+          log: [...(h.gifts ?? [])]
+            .reverse()
+            .slice(0, 12)
+            .map((g) => ({ username: name(g.user), category: g.category, resource: g.resource, amount: g.amount, at: new Date(g.at).toISOString() })),
           invitable: lead
             ? Object.keys(server.profiles)
                 .filter((id) => id !== uid && friends(uid, id) && !holdingOf(server, id) && !h.invites.some((i) => i.user === id))
@@ -396,6 +422,43 @@ function fakeHolding(server: FakeServer, me: () => string, persist: () => void, 
       them.role = 'gruender';
       x.m.role = 'vize';
       return done({ ok: true });
+    },
+    async contribute(category, resource, amount) {
+      call('contribute');
+      const uid = me();
+      if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) return { ok: false, error: 'invalid_amount' };
+      const x = mine(uid);
+      if (!x) return { ok: false, error: 'not_member' };
+      const h = x.h;
+      if (!['produktion', 'logistik', 'vertrieb', 'forschung'].includes(category)) return { ok: false, error: 'invalid_category' };
+      let lvl = h.levels?.[category] ?? 0;
+      if (lvl >= HOLDING_MAX_LEVEL) return { ok: false, error: 'max_level' };
+      const needs = stageNeeds(category, lvl + 1);
+      const need = needs[resource];
+      if (!need) return { ok: false, error: 'not_needed' };
+      const prog = { ...(h.progress?.[category] ?? {}) };
+      const have = prog[resource] ?? 0;
+      if (have >= need) return { ok: false, error: 'stage_full' };
+      const cap = HOLDING_RESOURCE[resource].perDay;
+      const used = server.holdings
+        .flatMap((y) => y.gifts ?? [])
+        .filter((g) => g.user === uid && g.resource === resource && g.at > server.clock - 86400_000)
+        .reduce((a, g) => a + g.amount, 0);
+      if (used >= cap || (resource === 'manager' && used + amount > cap)) return { ok: false, error: 'daily_limit', left: Math.max(cap - used, 0) };
+      const accepted = resource === 'manager' ? amount : Math.min(amount, need - have, cap - used);
+      server.clock += 1000;
+      h.gifts = [...(h.gifts ?? []), { user: uid, category, resource, amount: accepted, at: server.clock }];
+      prog[resource] = have + accepted;
+      const up = Object.entries(needs).every(([r, n]) => (prog[r as HoldingResource] ?? 0) >= (n ?? 0));
+      h.progress = { ...(h.progress ?? {}) };
+      h.levels = { ...(h.levels ?? {}) };
+      if (up) {
+        lvl += 1;
+        h.levels[category] = lvl;
+        delete h.progress[category];
+      } else h.progress[category] = prog;
+      persist();
+      return { ok: true, accepted, level: lvl, up };
     },
     async disband() {
       call('disband');

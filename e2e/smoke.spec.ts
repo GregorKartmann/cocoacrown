@@ -603,3 +603,58 @@ test('Holding: gründen, Freund einladen, Rollen, verlassen (Test-Server)', asyn
   expect(anna).toEqual([expect.objectContaining({ user: 'u-anna', role: 'gruender' })]);
   expect(errors).toEqual([]);
 });
+
+test('Holding-Stufen: beitragen mit Anteilen und Manager, Stufe 1, Bonus wirkt (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  await page.evaluate(() => {
+    type W = { __cc: { store: any; give(v: number): void } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const cc = (window as unknown as W).__cc;
+    const at = new Date().toISOString();
+    const server = {
+      rows: {}, session: { id: 'u-discord', name: 'T', provider: 'discord' }, clock: Date.now(), calls: [], failNext: 0, nextId: 50,
+      discord: { 'u-discord': 'testspielerin' },
+      profiles: { 'u-discord': { username: 'testspielerin', provider: 'discord', summary: {}, seen: at } },
+      friendships: [],
+      holdings: [{ id: 'h-1', name: 'Kakao AG', at, members: [{ user: 'u-discord', role: 'gruender', at }], invites: [], levels: {}, progress: {}, gifts: [] }],
+    };
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+    localStorage.setItem('cocoa-crown:auth', 'fake-session');
+    const s = cc.store.state;
+    s.stats.records.bestIncome = 1000; // 1 share = 60.000 €
+    cc.give(1e7);
+    s.rewards.freeHires = 1;
+    cc.store.hire('floor', 'f0');
+    s.managers[0].rarity = 3; // legendary: 8 points
+    cc.store.onHidden();
+  });
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.getByTestId('nav-holding').click();
+  await expect(page.getByTestId('stage-produktion')).toContainText('Stufe 0/10');
+  await page.getByTestId('stage-give-produktion').click();
+  await expect(page.getByTestId('give-produktion-anteile')).toContainText('1 Anteil = 60.000 €');
+  const before = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { money: { toNumber(): number } } } } }).__cc.store.state.money.toNumber());
+  await page.getByTestId('give-max-produktion-anteile').click();
+  await expect(page.getByTestId('holding-notice')).toContainText('60 Anteile für Produktion');
+  const after = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { money: { toNumber(): number } } } } }).__cc.store.state.money.toNumber());
+  expect(before - after).toBeGreaterThanOrEqual(60 * 60_000); // money also grows while the game runs
+  expect(before - after).toBeLessThan(60 * 60_000 + 1e6);
+  // hand over the manager: stage 1 complete
+  const mid = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { managers: { id: string }[] } } } }).__cc.store.state.managers[0].id);
+  await page.getByTestId(`give-manager-${mid}`).click();
+  await page.getByTestId(`give-manager-${mid}`).click();
+  await expect(page.getByTestId('holding-notice')).toContainText('Stufe 1 erreicht, +2 % Produktionstempo für alle');
+  await expect(page.getByTestId('stage-produktion')).toContainText('Stufe 1/10');
+  await expect(page.getByTestId('holding-bonus')).toContainText('+2 % Produktionstempo');
+  await expect(page.getByTestId('holding-totals')).toContainText('testspielerin');
+  const state = await page.evaluate(() => {
+    const s = (window as unknown as { __cc: { store: { state: any } } }).__cc.store.state; // eslint-disable-line @typescript-eslint/no-explicit-any
+    return { managers: s.managers.length, levels: s.holding.levels, name: s.holding.name };
+  });
+  expect(state).toEqual({ managers: 0, levels: { produktion: 1 }, name: 'Kakao AG' });
+  expect(errors).toEqual([]);
+});

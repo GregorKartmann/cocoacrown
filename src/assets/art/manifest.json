@@ -467,6 +467,46 @@
   "h": 627,
   "w": 627
  },
+ "holding/anteile": {
+  "h": 160,
+  "w": 157
+ },
+ "holding/kategorien/forschung": {
+  "h": 160,
+  "w": 157
+ },
+ "holding/kategorien/logistik": {
+  "h": 160,
+  "w": 158
+ },
+ "holding/kategorien/produktion": {
+  "h": 160,
+  "w": 158
+ },
+ "holding/kategorien/vertrieb": {
+  "h": 160,
+  "w": 158
+ },
+ "holding/navigation": {
+  "h": 128,
+  "w": 128
+ },
+ "holding/rollen/gruender": {
+  "h": 96,
+  "w": 96
+ },
+ "holding/rollen/mitglied": {
+  "h": 96,
+  "w": 94
+ },
+ "holding/rollen/vize": {
+  "h": 96,
+  "w": 90
+ },
+ "holding/wappen": {
+  "h": 320,
+  "w": 314
+ },
  "logistik/lastenaufzug": {
   "h": 360,
   "w": 248

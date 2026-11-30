@@ -378,3 +378,114 @@ describe('Holding (0.15.0)', () => {
     expect(g.holding?.holding?.role).toBe('gruender');
   });
 });
+
+describe('Holding-Stufen (0.16.0)', () => {
+  it('Beiträge: der Server nimmt nur, was die Stufe braucht; das Spiel zahlt genau das; Stufe hoch mit Meldung', async () => {
+    const server = fakeServer();
+    const { Friends, holdingAction } = await import('../src/cloud/friends');
+    const { D } = await import('../src/core/num');
+    const stock: Record<string, number> = { anteile: 1000, manager: 0, rezeptpunkte: 500, bohnen: 3, kronen: 50 };
+    const paid: [string, number, string | undefined][] = [];
+    const levelsSeen: unknown[] = [];
+    const game = {
+      available: (r: string) => stock[r],
+      sharePrice: () => D(6000),
+      pay: (r: string, n: number, id?: string) => {
+        paid.push([r, n, id]);
+        stock[r] -= n;
+      },
+      setLevels: (l: unknown) => levelsSeen.push(l),
+    };
+    const dev = new Device('a:1000', 1000);
+    const { sync } = setup(server, dev);
+    const f = new Friends(sync, () => dev.summary(), () => clock, game as never);
+    await sync.signIn('discord');
+    for (let i = 0; i < 5 && f.loading; i++) await settle();
+    await f.refresh();
+    await holdingAction(f, (api) => api.found('Kakao AG'));
+    expect(f.holding?.holding?.levels).toEqual({});
+    // more than the stage needs: 60 accepted, 60 paid
+    expect(await f.contribute('produktion', 'anteile', 500)).toBe(true);
+    expect(paid).toEqual([['anteile', 60, undefined]]);
+    expect(f.holdingNotice).toEqual({ text: 'Danke! 60 Anteile für Produktion.', good: true });
+    expect(f.holding?.holding?.progress).toEqual({ produktion: { anteile: 60 } });
+    // not enough in stock: nothing is sent
+    expect(await f.contribute('vertrieb', 'kronen', 80)).toBe(false);
+    expect(f.holdingNotice?.text).toBe('Dafür reichen deine Kronen nicht.');
+    // a legendary manager completes the stage
+    expect(await f.contribute('produktion', 'manager', 8, 'm-7')).toBe(true);
+    expect(paid[1]).toEqual(['manager', 8, 'm-7']);
+    expect(f.holdingNotice?.text).toBe('Manager (8 Punkte) für Produktion: Stufe 1 erreicht, +2 % Produktionstempo für alle.');
+    expect(f.holding?.holding?.levels).toEqual({ produktion: 1 });
+    expect(levelsSeen[levelsSeen.length - 1]).toEqual({ produktion: 1 });
+    expect(f.holding?.holding?.totals).toEqual([{ user_id: 'u-discord', username: 'testspielerin', given: { anteile: 60, manager: 8 } }]);
+    expect(f.holding?.holding?.today).toEqual({ anteile: 60, manager: 8 });
+    expect(f.holding?.holding?.log?.[0]).toMatchObject({ username: 'testspielerin', resource: 'manager', amount: 8, category: 'produktion' });
+    // beans are not needed before stage 3 of Logistik
+    expect(await f.contribute('logistik', 'bohnen', 1)).toBe(false);
+    expect(f.holdingNotice?.text).toBe('Goldene Bohnen braucht diese Stufe nicht.');
+    // leaving the holding clears the bonus levels
+    await holdingAction(f, (api) => api.leave());
+    expect(levelsSeen[levelsSeen.length - 1]).toEqual({});
+  });
+
+  it('Boni wirken im Spiel; der Spielstand behält die Stufen', async () => {
+    const { createGame } = await import('../src/sim/init');
+    const { R } = await import('../src/sim/research');
+    const { encodeSave, decodeSave } = await import('../src/save/serialize');
+    const { holdingFactor, stageNeeds } = await import('../src/config/holding');
+    const s = createGame();
+    const base = { speed: R.floorSpeed(s), price: R.price(s), cap: R.coldChain(s), time: R.researchTime(s) };
+    s.holding = { levels: { produktion: 3, logistik: 2, vertrieb: 10, forschung: 5 }, name: 'Kakao AG' };
+    expect(R.floorSpeed(s) / base.speed).toBeCloseTo(1.06, 9);
+    expect(R.coldChain(s) / base.cap).toBeCloseTo(1.04, 9);
+    expect(R.price(s) / base.price).toBeCloseTo(1.2, 9);
+    expect(R.researchTime(s) / base.time).toBeCloseTo(0.85, 9);
+    expect(holdingFactor(s, 'forschung')).toBeCloseTo(0.85, 9);
+    const back = decodeSave(encodeSave(s));
+    expect(back.holding).toEqual({ levels: { produktion: 3, logistik: 2, vertrieb: 10, forschung: 5 }, name: 'Kakao AG' });
+    // stages grow: each needs more than the one before
+    for (const c of ['produktion', 'logistik', 'vertrieb', 'forschung'] as const)
+      for (let l = 2; l <= 10; l++) for (const [r, n] of Object.entries(stageNeeds(c, l))) expect(n).toBeGreaterThanOrEqual((stageNeeds(c, l - 1) as Record<string, number>)[r] ?? 0);
+  });
+
+  it('GameStore: Anteile kosten eine Minute des besten Einkommens, Abgaben verschwinden aus dem Spiel', async () => {
+    const { GameStore } = await import('../src/game/GameStore');
+    const { createGame } = await import('../src/sim/init');
+    const { D } = await import('../src/core/num');
+    const store = new GameStore(createGame(), null);
+    const s = store.state;
+    s.stats.records.bestIncome = 2_000_000;
+    expect(store.sharePrice().toNumber()).toBe(120_000_000);
+    s.money = D(1e9);
+    expect(store.holdingAvailable('anteile')).toBe(8);
+    store.holdingPay('anteile', 5);
+    expect(s.money.toNumber()).toBe(1e9 - 600_000_000);
+    s.research.points = 50;
+    store.holdingPay('rezeptpunkte', 30);
+    expect(s.research.points).toBe(20);
+    s.rewards.goldenBeans = 2;
+    store.holdingPay('bohnen', 1);
+    expect(s.rewards.goldenBeans).toBe(1);
+    s.prestige.crowns = 100;
+    s.prestige.spent = 40;
+    expect(store.holdingAvailable('kronen')).toBe(60);
+    store.holdingPay('kronen', 25);
+    expect(s.prestige.crowns).toBe(75);
+    // a manager leaves its station and the roster
+    store.state.rewards.freeHires = 1;
+    const id = store.hire('floor', 'f0') as string;
+    expect(s.floors[0].managerId).toBe(id);
+    store.holdingPay('manager', 1, id);
+    expect(s.managers.find((m) => m.id === id)).toBeUndefined();
+    expect(s.floors[0].managerId).toBeNull();
+    // a new level is announced once
+    const toasts: string[] = [];
+    store.onUiEvent((e) => e.type === 'toast' && toasts.push(e.text));
+    store.setHoldingLevels({ produktion: 1 }, 'Kakao AG');
+    store.setHoldingLevels({ produktion: 2 }, 'Kakao AG');
+    store.setHoldingLevels({ produktion: 2 }, 'Kakao AG');
+    expect(toasts).toEqual(['Kakao AG: Produktion Stufe 2, +4 % Produktionstempo']);
+    expect(s.holding.levels).toEqual({ produktion: 2 });
+  });
+});

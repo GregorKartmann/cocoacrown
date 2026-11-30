@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.15.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden und Holdings.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.16.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden und Holdings mit gemeinsamen Stufen.
 
 ## Starten
 
@@ -88,7 +88,7 @@ Login und Cloud-Spielstand laufen über Supabase (`src/config/cloud.ts`: Projekt
 
 ## Freunde (ab 0.14.0) und Supabase-SQL
 
-Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql`, `002_freunde.sql`, `003_holding.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
+Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql`, `002_freunde.sql`, `003_holding.sql`, `004_holding_stufen.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
 
 - `profiles`: Spielername je Konto. Discord-Spieler bekommen ihren Discord-Namen (`full_name` aus den Anmeldedaten), Google-Spieler wählen 3–20 Zeichen.
 - `friendships`: Anfragen und Freundschaften. Gelesen und geschrieben wird nur über die Funktionen `cc_social`, `cc_claim_name`, `cc_friend_request`, `cc_friend_answer`, `cc_friend_remove`, `cc_profile_delete`.
@@ -97,3 +97,19 @@ Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Su
 ## Holding (ab 0.15.0)
 
 `supabase/003_holding.sql`: Tabellen `holdings`, `holding_members` (ein Spieler in höchstens einer Holding) und `holding_invites`. Gründer, bis zu 3 Vize, Mitglieder; höchstens 15 Mitglieder. Einladen dürfen Gründer und Vize, und zwar nur eigene Freunde. Verlässt der Gründer die Holding, übernimmt der dienstälteste Vize (sonst das dienstälteste Mitglied); der Letzte löst sie auf. Alles läuft über die Funktionen `cc_holding*`.
+
+## Holding-Stufen (ab 0.16.0)
+
+Vier Kategorien mit je 10 Stufen (`src/config/holding.ts`, auf dem Server `public.holding_stages`; `tests/sql.test.ts` prüft, dass beide übereinstimmen):
+
+| Kategorie | Bonus je Stufe | Beiträge |
+|---|---|---|
+| Produktion | +2 % Produktionstempo | Anteile, Manager-Punkte |
+| Logistik | +2 % Ladung Aufzug und Lieferwagen | Anteile, Goldene Bohnen (ab Stufe 3) |
+| Vertrieb | +2 % Verkaufspreis | Anteile, Kronen |
+| Forschung | −3 % Forschungsdauer | Rezeptpunkte, Goldene Bohnen (ab Stufe 3) |
+
+- 1 Anteil kostet eine Minute des besten Einkommens (mindestens 100 €/s), damit niemand über eine frische Stadt billig spendet.
+- Manager zählen nach Seltenheit 1/2/4/8 Punkte und verlassen das eigene Spiel.
+- `cc_holding_contribute` bucht Beiträge, nimmt höchstens, was die Stufe noch braucht (Manager ganz), und prüft Tageslimits je Spieler (600 Anteile, 40 Manager-Punkte, 800 Rezeptpunkte, 10 Bohnen, 400 Kronen in 24 Stunden). Das Spiel zieht erst nach der Bestätigung genau die angenommene Menge ab.
+- Die Stufen stehen im Spielstand (Version 12), damit die Boni auch offline wirken.

@@ -23,6 +23,8 @@
  *       star per 250 crowns before), bonus ranks bought cheapest first
  *  10 – filialen.cities: cities already left (0.11.0 saves) count with an
  *       Ausbaugrad of 70 %, about what the 10th floor stands at
+ *  12 – Holding-Stufen (0.16.0): no holding levels yet; they arrive with the
+ *       next refresh from the server
  *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
  *       (the Meisterbuch opens at once if the lab is complete), records for
  *       crowns, lab and treasury taken from the current game
@@ -34,6 +36,7 @@ import { STAR_BONUSES, cityFor, starsFor } from '../config/filialen';
 export type Migration = (data: Record<string, unknown>) => Record<string, unknown>;
 
 export const MIGRATIONS: Record<number, Migration> = {
+  11: (d) => ({ ...d, holding: { levels: {}, name: null } }),
   1: (d) => {
     const stats = (d.stats ?? {}) as Record<string, unknown>;
     return {

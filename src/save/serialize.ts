@@ -1,4 +1,5 @@
 import { BALANCE } from '../config/balance';
+import { HOLDING_CATEGORIES, HOLDING_MAX_LEVEL } from '../config/holding';
 import { D, deser, ser } from '../core/num';
 import { SAVE_VERSION, defaultFilialen, defaultRecords, defaultSettings } from '../sim/init';
 import { MASTER_IDS, type MasterId } from '../config/master';
@@ -77,6 +78,7 @@ export function toPlain(s: GameState): Record<string, unknown> {
     },
     goals: { claimed: [...s.goals.claimed] },
     rewards: { ...s.rewards },
+    holding: { levels: { ...s.holding.levels }, name: s.holding.name },
     daily: {
       ...s.daily,
       goals: s.daily.goals.map((g) => ({ ...g })),
@@ -370,6 +372,7 @@ export function fromPlain(o: Obj): GameState {
     },
     winter: decodeWinter(winterRaw),
     contracts: decodeContracts(o.contracts),
+    holding: decodeHolding(o.holding),
     rng: int(o.rng, 'rng', 0, 4294967295) >>> 0,
     settings: {
       notation: settings.notation === 'scientific' ? 'scientific' : 'short',
@@ -618,4 +621,16 @@ export function repairReferences(s: GameState): void {
   s.lift.managerId = fix(s.lift.managerId, 'lift');
   s.ship.managerId = fix(s.ship.managerId, 'ship');
   for (const m of s.managers) if (!seen.has(m.id)) m.assignedTo = null;
+}
+
+/** Holding levels (0.16.0): only the four categories, whole numbers 0–10. */
+function decodeHolding(raw: unknown): GameState['holding'] {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const levelsRaw = o.levels && typeof o.levels === 'object' ? (o.levels as Record<string, unknown>) : {};
+  const levels: GameState['holding']['levels'] = {};
+  for (const cat of HOLDING_CATEGORIES) {
+    const v = levelsRaw[cat];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) levels[cat] = Math.min(HOLDING_MAX_LEVEL, Math.floor(v));
+  }
+  return { levels, name: typeof o.name === 'string' ? o.name.slice(0, 40) : null };
 }

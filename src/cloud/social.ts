@@ -1,4 +1,5 @@
 import type { CloudSummary } from './backend';
+import type { HoldingCategory, HoldingLevels, HoldingResource } from '../config/holding';
 
 /** A player as friends see them. */
 export interface SocialPlayer {
@@ -56,6 +57,29 @@ export interface HoldingInfo {
   invited: { user_id: string; username: string; at: string }[];
   /** Friends of the caller that can be invited (founder and deputies only). */
   invitable: { user_id: string; username: string }[];
+  /** 0.16.0: levels, progress of the running stages, gifts. Missing if the server still runs 0.15.0. */
+  levels?: HoldingLevels;
+  progress?: Partial<Record<HoldingCategory, Partial<Record<HoldingResource, number>>>>;
+  totals?: { user_id: string; username: string; given: Partial<Record<HoldingResource, number>> }[];
+  /** The caller's gifts within the last 24 hours. */
+  today?: Partial<Record<HoldingResource, number>>;
+  log?: { username: string; category: HoldingCategory; resource: HoldingResource; amount: number; at: string }[];
+}
+
+export type ContributeError = 'not_member' | 'invalid_amount' | 'invalid_category' | 'max_level' | 'not_needed' | 'stage_full' | 'daily_limit';
+
+export type ContributeResult = { ok: true; accepted: number; level: number; up: boolean } | { ok: false; error: ContributeError; left?: number };
+
+export function contributeError(r: Extract<ContributeResult, { ok: false }>, resource: string): string {
+  return {
+    not_member: 'Du bist in keiner Holding.',
+    invalid_amount: 'Ungültige Menge.',
+    invalid_category: 'Diese Kategorie gibt es nicht. Ist das SQL für 0.16.0 eingespielt?',
+    max_level: 'Diese Kategorie hat schon die höchste Stufe.',
+    not_needed: `${resource} braucht diese Stufe nicht.`,
+    stage_full: `Für diese Stufe ist genug ${resource} da.`,
+    daily_limit: `Dein Tageslimit für ${resource} ist erreicht${r.left ? ` (noch ${r.left} in den nächsten 24 Stunden)` : ''}.`,
+  }[r.error];
 }
 
 export interface HoldingInvite {
@@ -123,6 +147,7 @@ export interface SocialBackend {
   setRole(userId: string, role: 'vize' | 'mitglied'): Promise<HoldingResult>;
   transfer(userId: string): Promise<HoldingResult>;
   disband(): Promise<HoldingResult>;
+  contribute(category: HoldingCategory, resource: HoldingResource, amount: number): Promise<ContributeResult>;
   social(summary: CloudSummary | null): Promise<SocialData>;
   claimName(name: string | null): Promise<ClaimResult>;
   request(username: string): Promise<RequestResult>;

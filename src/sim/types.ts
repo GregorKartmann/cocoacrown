@@ -352,6 +352,8 @@ export interface GameState {
   daily: DailyState;
   winter: WinterState;
   contracts: ContractsState;
+  /** Levels of the player's holding (0.16.0), kept with the save so the bonuses also work offline. */
+  holding: { levels: Partial<Record<'produktion' | 'logistik' | 'vertrieb' | 'forschung', number>>; name: string | null };
   rng: number;
   settings: Settings;
 }
