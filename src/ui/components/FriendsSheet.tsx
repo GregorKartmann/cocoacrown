@@ -150,10 +150,10 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'holding'} className={tab === 'holding' ? 'on' : ''} onClick={() => setTab('holding')} data-testid="tab-holding">
             Holding
-            {invites > 0 && <span className="tab-dot" />}
+            {invites > 0 && <span className="tab-pip" />}
           </button>
           <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')} data-testid="tab-friends">
-            Freunde ({d.friends.length}){requests > 0 && <span className="tab-dot" />}
+            Freunde ({d.friends.length}){requests > 0 && <span className="tab-pip" />}
           </button>
         </div>
         {tab === 'holding' ? <HoldingTab friends={friends} onFriends={() => setTab('friends')} /> : friendsTab()}

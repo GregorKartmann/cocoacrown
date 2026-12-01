@@ -205,6 +205,12 @@ test('Advent: Vorschau im November, Türchen nach Gerätedatum, Stand übersteht
   await page.goto('/?debug=1&advent=2026-12-03');
   await expect(page.getByTestId('winter-btn')).toContainText('3');
   await page.getByTestId('winter-btn').click();
+  // the tab badge shows its number in full (0.16.2: a later rule had shrunk it to a 9 px dot)
+  const badge = page.getByTestId('wtab-calendar').locator('.tab-dot');
+  await expect(badge).toHaveText('3');
+  const box = (await badge.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(16);
+  expect(box.height).toBeGreaterThanOrEqual(15);
   for (const d of [1, 2, 3]) {
     await page.getByTestId(`door-${d}`).click();
     await page.getByTestId('door-claim').click();

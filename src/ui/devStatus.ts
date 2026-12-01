@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.16.1 (Autoklicker auf dem Wintermarkt)';
+export const APP_VERSION = '0.16.2 (Zähler an den Reitern wieder lesbar)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

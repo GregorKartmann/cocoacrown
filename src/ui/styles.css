@@ -3880,8 +3880,8 @@ button.fil-pin:disabled {
   flex: none;
 }
 
-/* Holding (0.15.0) */
-.tab-dot {
+/* Holding (0.15.0); own class: .tab-dot is the numbered badge of other tabs */
+.tab-pip {
   display: inline-block;
   width: 9px;
   height: 9px;
