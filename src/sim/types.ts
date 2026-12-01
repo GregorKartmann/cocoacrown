@@ -312,6 +312,8 @@ export interface WinterState {
   /** Wintermarkt purchases per item, and the December day of the last one. */
   shop: Record<string, number>;
   shopDay: Record<string, number>;
+  /** Level of the Autoklicker from the Wintermarkt (0 = none, up to 5). */
+  clicker: number;
 }
 
 export interface Settings {

@@ -830,6 +830,18 @@ export class GameStore {
     return r;
   }
 
+  /** Next level of the Autoklicker for the Lebkuchen-Manufaktur (0.16.1). */
+  buyClicker(): boolean {
+    const ok = W.buyClicker(this.state, this.advent);
+    if (ok) {
+      const lvl = this.state.winter.clicker;
+      this.emit({ type: 'toast', text: `Autoklicker Stufe ${lvl}: ${W.clickerTaps(this.state)}× pro Sekunde auf jede Etage`, tone: 'gold' });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
   buyWinter(id: ShopItem['id']): boolean {
     const item = W.buyShopItem(this.state, id, this.advent);
     if (item) {

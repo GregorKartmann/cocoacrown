@@ -10,7 +10,7 @@ import { RESEARCH_BY_ID, RESEARCH_IDS, type ResearchId } from '../config/researc
 import { defaultResearch } from '../sim/research';
 import { ACHIEVEMENTS, DAILY_BY_ID } from '../config/goals';
 import { localTimeZone } from '../sim/goals';
-import { LAST_DOOR, SHOP } from '../config/winter';
+import { CLICKER, LAST_DOOR, SHOP } from '../config/winter';
 import { CUSTOMER_BY_ID, type CustomerId } from '../config/contracts';
 import { TREASURY_BY_ID, TREASURY_IDS, type TreasuryId } from '../config/treasury';
 import type { GoalReward } from '../config/goals';
@@ -601,6 +601,7 @@ function decodeWinter(w: Obj): WinterState {
     claimed,
     shop,
     shopDay,
+    clicker: w.clicker === undefined ? 0 : int(w.clicker, 'winter.clicker', 0, CLICKER.prices.length),
   };
 }
 

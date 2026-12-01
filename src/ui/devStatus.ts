@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.16.0 (Holding-Stufen: gemeinsam ausbauen, Boni für alle)';
+export const APP_VERSION = '0.16.1 (Autoklicker auf dem Wintermarkt)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

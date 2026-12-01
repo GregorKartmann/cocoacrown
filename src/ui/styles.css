@@ -4167,3 +4167,36 @@ button.fil-pin:disabled {
   font-size: 11px;
   color: var(--ink-soft);
 }
+
+/* Autoklicker (0.16.1) */
+.w-shop-row.w-clicker {
+  border-width: 2px;
+}
+.w-clicker-level {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.w-clicker-pips {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+  max-width: 140px;
+}
+.w-clicker-pips i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(91, 58, 30, 0.18);
+}
+.w-clicker-pips i.on {
+  background: linear-gradient(180deg, #f6dc95, #c8963e);
+}
+.wf-clicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.wf-card.running.clicking .wf-machine {
+  animation-duration: 0.28s;
+}

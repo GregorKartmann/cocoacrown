@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.16.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden und Holdings mit gemeinsamen Stufen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.16.1 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden und Holdings mit gemeinsamen Stufen.
 
 ## Starten
 
@@ -113,3 +113,7 @@ Vier Kategorien mit je 10 Stufen (`src/config/holding.ts`, auf dem Server `publi
 - Manager zählen nach Seltenheit 1/2/4/8 Punkte und verlassen das eigene Spiel.
 - `cc_holding_contribute` bucht Beiträge, nimmt höchstens, was die Stufe noch braucht (Manager ganz), und prüft Tageslimits je Spieler (600 Anteile, 40 Manager-Punkte, 800 Rezeptpunkte, 10 Bohnen, 400 Kronen in 24 Stunden). Das Spiel zieht erst nach der Bestätigung genau die angenommene Menge ab.
 - Die Stufen stehen im Spielstand (Version 12), damit die Boni auch offline wirken.
+
+## Autoklicker (ab 0.16.1)
+
+Auf dem Wintermarkt gibt es einen Autoklicker für die Lebkuchen-Manufaktur (`CLICKER` in `src/config/winter.ts`): fünf Stufen für 10.000, 18.000, 32.000, 56.000 und 100.000 Zimtsterne, ohne Tageslimit. Er tippt 1–5× pro Sekunde auf jede gebaute Etage (jeder Tipp +15 % einer Charge), startet stehende Chargen und läuft auch in der angerechneten Offline-Zeit der Manufaktur. Er gilt für die laufende Saison.

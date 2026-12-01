@@ -220,6 +220,28 @@ test('Advent: Vorschau im November, Türchen nach Gerätedatum, Stand übersteht
   const w = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { winter: { claimed: number[]; season: number } } } } }).__cc.store.state.winter);
   expect(w.claimed).toEqual([1, 2, 3]);
   expect(w.season).toBe(2026);
+
+  // Wintermarkt: the Autoklicker (0.16.1)
+  await page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: { state: { winter: { stars: number } }; notify(f: boolean): void } } }).__cc.store;
+    st.state.winter.stars = 30_000;
+    st.notify(true);
+  });
+  await page.getByTestId('winter-btn').click();
+  await page.getByTestId('wtab-market').click();
+  await expect(page.getByTestId('shop-clicker')).toContainText('Stufe 0/5');
+  await page.getByTestId('buy-clicker').click();
+  await expect(page.getByTestId('shop-clicker')).toContainText('Stufe 1/5');
+  await expect(page.getByTestId('shop-clicker')).toContainText('1× pro Sekunde');
+  await page.getByTestId('buy-clicker').click();
+  await expect(page.getByTestId('shop-clicker')).toContainText('Stufe 2/5');
+  await expect(page.getByTestId('buy-clicker')).toBeDisabled(); // 2.000 left, level 3 costs 32.000
+  await page.getByTestId('wtab-factory').click();
+  await expect(page.getByTestId('wf-clicker-0')).toContainText('2×/s');
+  const after = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { winter: { stars: number; clicker: number } } } } }).__cc.store.state.winter);
+  expect(after.clicker).toBe(2);
+  expect(after.stars).toBeGreaterThanOrEqual(2_000);
+  expect(after.stars).toBeLessThan(3_000);
   expect(errors).toEqual([]);
 });
 

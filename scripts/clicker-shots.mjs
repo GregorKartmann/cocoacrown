@@ -1,0 +1,34 @@
+// Screenshots of 0.16.1: Autoklicker on the Wintermarkt and on the floor cards (needs `vite preview`).
+import { chromium } from '@playwright/test';
+const [url, out] = process.argv.slice(2);
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const errs = [];
+const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => errs.push(e.message));
+await page.goto(url);
+await page.waitForSelector('[data-testid=money]');
+await page.waitForTimeout(800);
+await page.evaluate(() => {
+  const st = window.__cc.store;
+  const w = st.state.winter;
+  w.season = 2026;
+  w.opened = [1, 2, 3, 4, 5, 6, 7, 8];
+  w.claimed = [1, 2, 3, 4, 5, 6, 7, 8];
+  w.floors[1].built = true;
+  w.floors[0].level = 46;
+  w.floors[1].level = 31;
+  w.stars = 41_250;
+  w.clicker = 2;
+  st.notify(true);
+});
+await page.click('[data-testid=winter-btn]');
+await page.waitForTimeout(600);
+await page.click('[data-testid=wtab-market]');
+await page.waitForTimeout(600);
+await page.screenshot({ path: `${out}/c1-market.png` });
+await page.click('[data-testid=wtab-factory]');
+await page.waitForTimeout(1500);
+await page.screenshot({ path: `${out}/c2-factory.png` });
+console.log(JSON.stringify(errs));
+await browser.close();

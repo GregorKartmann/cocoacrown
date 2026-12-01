@@ -176,6 +176,19 @@ export const SHOP: ShopItem[] = [
   { id: 'hire', name: 'Manager kostenlos', text: 'Eine Einstellung in der Kakao-Manufaktur', icon: 'oberflaeche/manager', price: 5000, growth: 4, max: 4, reward: { kind: 'managerHireCredit', amount: 1 } },
 ];
 
+/**
+ * Autoklicker (0.16.1), sold on the Wintermarkt: taps every built floor of
+ * the Lebkuchen-Manufaktur on its own, like a player would (each tap moves a
+ * batch on by 15 %, and starts it if it stands). Five levels, no daily limit.
+ */
+export const CLICKER = {
+  /** Zimtsterne for level 1 … 5. */
+  prices: [10_000, 18_000, 32_000, 56_000, 100_000],
+  /** Taps per second on every floor at level 1 … 5. */
+  perSecond: [1, 2, 3, 4, 5],
+  icon: 'oberflaeche/boost',
+};
+
 /** Name of the Christmas manager (his portrait comes from the winter pack). */
 export const WINTER_MANAGER_NAME = 'Nikolaus Lebkuchner';
 

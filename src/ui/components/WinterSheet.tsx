@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DECOR_NAMES, DOORS, LAST_DOOR, LAST_FEATURE_DOOR, SHOP, WINTER_FLOORS, WINTER_MANAGER_NAME, type Decor, type DoorReward, type Perk } from '../../config/winter';
+import { CLICKER, DECOR_NAMES, DOORS, LAST_DOOR, LAST_FEATURE_DOOR, SHOP, WINTER_FLOORS, WINTER_MANAGER_NAME, type Decor, type DoorReward, type Perk } from '../../config/winter';
 import { formatDuration, formatNumber } from '../../core/format';
 import { artUrl } from '../../render/assets';
 import { eventNow } from '../../game/clock';
@@ -20,6 +20,8 @@ import {
   nextDoubling,
   ownedDecor,
   rewardLabel,
+  clickerPrice,
+  clickerTaps,
   shopBought,
   shopPrice,
   shopStock,
@@ -163,10 +165,11 @@ function FloorCard({ i, floats }: { i: number; floats: Float[] }) {
   const cost = upgradeCost(s, i);
   const per = batchStars(s, i);
   const next = nextDoubling(f.level);
-  const tapHint = running && !auto && !f.running;
+  const clicker = running ? clickerTaps(s) : 0;
+  const tapHint = running && !auto && !f.running && clicker === 0;
   return (
     <div
-      className={`wf-card ${f.running ? 'running' : ''} ${running ? '' : 'frozen'}`}
+      className={`wf-card ${f.running ? 'running' : ''} ${running ? '' : 'frozen'} ${clicker > 0 ? 'clicking' : ''}`}
       onClick={() => running && store.winterTap(i)}
       role="button"
       aria-label={`${def.name} antippen`}
@@ -183,9 +186,19 @@ function FloorCard({ i, floats }: { i: number; floats: Float[] }) {
         <b>{f.level}</b>
       </div>
       {tapHint && <div className="wf-hint">Tippen!</div>}
-      {auto && (
+      {(auto || clicker > 0) && (
         <div className="wf-auto">
-          <Art k="winter/effekte/goldglanz" size={14} /> Wichtel {i === 0 ? 'backt' : i === 1 ? 'glasiert' : 'packt'}
+          {auto && (
+            <>
+              <Art k="winter/effekte/goldglanz" size={14} /> Wichtel {i === 0 ? 'backt' : i === 1 ? 'glasiert' : 'packt'}
+            </>
+          )}
+          {auto && clicker > 0 && ' · '}
+          {clicker > 0 && (
+            <span className="wf-clicker" data-testid={`wf-clicker-${i}`}>
+              <Art k={CLICKER.icon} size={13} /> {clicker}×/s
+            </span>
+          )}
         </div>
       )}
       {floats
@@ -372,6 +385,52 @@ function DoorDialog({ day, onClose }: { day: number; onClose: () => void }) {
 /* Wintermarkt                                                                 */
 /* ------------------------------------------------------------------------- */
 
+/** Autoklicker for the Lebkuchen-Manufaktur (0.16.1): five levels, no daily limit. */
+function ClickerCard() {
+  const store = useStore();
+  const s = store.state;
+  const p = store.advent;
+  const open = marketOpen(s, p);
+  const lvl = s.winter.clicker ?? 0;
+  const max = CLICKER.prices.length;
+  const price = clickerPrice(s);
+  const next = lvl < max ? CLICKER.perSecond[lvl] : null;
+  return (
+    <div className={`w-shop-row w-clicker ${price === null ? 'soldOut' : 'available'}`} data-testid="shop-clicker">
+      <span className="w-shop-icon">
+        <Art k={CLICKER.icon} size={36} />
+      </span>
+      <div className="goal-body">
+        <b>
+          Autoklicker <small className="w-clicker-level">Stufe {lvl}/{max}</small>
+        </b>
+        <small>
+          {lvl > 0
+            ? `Tippt ${clickerTaps(s)}× pro Sekunde auf jede Etage der Lebkuchen-Manufaktur, auch auf stehende.`
+            : 'Tippt von allein auf jede Etage der Lebkuchen-Manufaktur: startet stehende Chargen und treibt laufende an.'}
+        </small>
+        {next !== null && (
+          <small className="w-shop-count">
+            Stufe {lvl + 1}: {next}× pro Sekunde
+          </small>
+        )}
+        <span className="w-clicker-pips" aria-hidden="true">
+          {CLICKER.prices.map((_, k) => (
+            <i key={k} className={k < lvl ? 'on' : ''} />
+          ))}
+        </span>
+      </div>
+      {price === null ? (
+        <span className="w-shop-state">Höchste Stufe</span>
+      ) : (
+        <button className="btn gold small" disabled={!open || s.winter.stars < price} onClick={() => store.buyClicker()} data-testid="buy-clicker">
+          {stars(s, price)} <Art k={ZIMTSTERN} size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function MarketTab() {
   const store = useStore();
   const s = store.state;
@@ -386,6 +445,7 @@ function MarketTab() {
           {p.kind === 'ended' ? 'Der Wintermarkt hat für dieses Jahr geschlossen.' : 'Der Wintermarkt öffnet mit Türchen 1 am 1. Dezember.'}
         </div>
       )}
+      <ClickerCard />
       {open && <p className="flavor">Jede Ware gibt es einmal am Tag – um Mitternacht wird nachgefüllt.</p>}
       {SHOP.map((item) => {
         const stock = shopStock(s, item, p);

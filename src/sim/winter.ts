@@ -8,6 +8,7 @@
  */
 import { BALANCE } from '../config/balance';
 import {
+  CLICKER,
   DOORS,
   LAST_DOOR,
   SHOP,
@@ -93,7 +94,7 @@ function freshFloor(i: number): WinterFloorState {
 }
 
 export function freshWinter(season = 0): WinterState {
-  return { season, stars: 0, earned: 0, floors: WINTER_FLOORS.map((_, i) => freshFloor(i)), opened: [], claimed: [], shop: {}, shopDay: {} };
+  return { season, stars: 0, earned: 0, floors: WINTER_FLOORS.map((_, i) => freshFloor(i)), opened: [], claimed: [], shop: {}, shopDay: {}, clicker: 0 };
 }
 
 /**
@@ -187,12 +188,36 @@ export function nextDoubling(level: number): number {
   return (Math.floor(level / WINTER_MILESTONE) + 1) * WINTER_MILESTONE;
 }
 
-/** Zimtsterne per second of all built floors if they ran without pause. */
+/** Progress of one tap on a winter floor (a sixth of a cycle more than a tap in the cocoa factory). */
+export const WINTER_TAP = BALANCE.tap.boost * 1.5;
+
+/** Taps per second of the Autoklicker on every floor (0 without one). */
+export function clickerTaps(s: GameState): number {
+  const lvl = Math.max(0, Math.min(CLICKER.perSecond.length, s.winter.clicker ?? 0));
+  return lvl > 0 ? CLICKER.perSecond[lvl - 1] : 0;
+}
+
+/** Price of the next Autoklicker level, or null at the highest. */
+export function clickerPrice(s: GameState): number | null {
+  return CLICKER.prices[s.winter.clicker ?? 0] ?? null;
+}
+
+/** Buys the next Autoklicker level on the Wintermarkt. */
+export function buyClicker(s: GameState, p: AdventPhase): boolean {
+  const price = clickerPrice(s);
+  if (price === null || !marketOpen(s, p) || s.winter.stars < price) return false;
+  s.winter.stars -= price;
+  s.winter.clicker = (s.winter.clicker ?? 0) + 1;
+  return true;
+}
+
+/** Zimtsterne per second of all built floors if they ran without pause (with the Autoklicker's taps). */
 export function starsPerSecond(s: GameState, autoOnly = false): number {
   let sum = 0;
+  const taps = clickerTaps(s) * WINTER_TAP;
   s.winter.floors.forEach((f, i) => {
-    if (!f.built || (autoOnly && !floorAuto(s, i))) return;
-    sum += batchStars(s, i) / WINTER_FLOORS[i].cycle;
+    if (!f.built || (autoOnly && !floorAuto(s, i) && taps <= 0)) return;
+    sum += batchStars(s, i) * (1 / WINTER_FLOORS[i].cycle + taps);
   });
   return sum;
 }
@@ -208,7 +233,7 @@ export function tapWinterFloor(s: GameState, i: number, p: AdventPhase): WinterT
     f.progress = 0;
     return 'started';
   }
-  f.progress = Math.min(0.999, f.progress + BALANCE.tap.boost * 1.5);
+  f.progress = Math.min(0.999, f.progress + WINTER_TAP);
   return 'boosted';
 }
 
@@ -222,14 +247,16 @@ export interface WinterTick {
 export function advanceWinter(s: GameState, seconds: number): WinterTick {
   const out: WinterTick = { stars: 0, batches: [0, 0, 0] };
   if (seconds <= 0) return out;
+  // the Autoklicker taps steadily: a floor never stands, and every second it adds its taps
+  const taps = clickerTaps(s) * WINTER_TAP;
   s.winter.floors.forEach((f, i) => {
     if (!f.built) return;
-    const auto = floorAuto(s, i);
+    const auto = floorAuto(s, i) || taps > 0;
     if (!f.running) {
       if (!auto) return;
       f.running = true;
     }
-    f.progress += seconds / WINTER_FLOORS[i].cycle;
+    f.progress += seconds / WINTER_FLOORS[i].cycle + seconds * taps;
     if (f.progress < 1) return;
     let n: number;
     if (auto) {
