@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.16.2 (Zähler an den Reitern wieder lesbar)';
+export const APP_VERSION = '0.16.3 (Autoklicker deutlich teurer)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

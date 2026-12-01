@@ -182,8 +182,14 @@ export const SHOP: ShopItem[] = [
  * batch on by 15 %, and starts it if it stands). Five levels, no daily limit.
  */
 export const CLICKER = {
-  /** Zimtsterne for level 1 … 5. */
-  prices: [10_000, 18_000, 32_000, 56_000, 100_000],
+  /**
+   * Zimtsterne for level 1 … 5 (0.16.3: raised; with the clicker the star
+   * income grows by powers of ten over the Advent, so the old 10.000–100.000
+   * were all bought within the first hour). In a simulation with two daily
+   * sessions of 1 h (3 h) the levels arrive on 2/4/10/17/21 (1/3/7/13/20)
+   * December.
+   */
+  prices: [100_000, 3_000_000, 25_000_000, 200_000_000, 1_500_000_000],
   /** Taps per second on every floor at level 1 … 5. */
   perSecond: [1, 2, 3, 4, 5],
   icon: 'oberflaeche/boost',

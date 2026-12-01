@@ -15,14 +15,13 @@ function december(day = 5) {
 }
 
 describe('Autoklicker (0.16.1)', () => {
-  it('fünf Stufen von 10.000 bis 100.000 Zimtsternen, nur auf dem offenen Wintermarkt', () => {
-    expect(CLICKER.prices[0]).toBe(10_000);
-    expect(CLICKER.prices[4]).toBe(100_000);
-    for (let i = 1; i < 5; i++) expect(CLICKER.prices[i]).toBeGreaterThan(CLICKER.prices[i - 1]);
+  it('fünf Stufen von 100.000 bis 1,5 Mrd. Zimtsternen, nur auf dem offenen Wintermarkt', () => {
+    expect(CLICKER.prices).toEqual([100_000, 3_000_000, 25_000_000, 200_000_000, 1_500_000_000]);
+    for (let i = 1; i < 5; i++) expect(CLICKER.prices[i]).toBeGreaterThanOrEqual(CLICKER.prices[i - 1] * 7);
     const { s, p } = december();
-    s.winter.stars = 9_999;
+    s.winter.stars = 99_999;
     expect(buyClicker(s, p)).toBe(false);
-    s.winter.stars = 1e6;
+    s.winter.stars = 2e9;
     s.winter.claimed = [];
     expect(buyClicker(s, p)).toBe(false); // market not open yet
     s.winter.claimed = [1];
@@ -36,7 +35,7 @@ describe('Autoklicker (0.16.1)', () => {
     }
     expect(clickerPrice(s)).toBeNull();
     expect(buyClicker(s, p)).toBe(false);
-    expect(s.winter.stars).toBe(1e6 - CLICKER.prices.reduce((a, b) => a + b, 0));
+    expect(s.winter.stars).toBe(2e9 - CLICKER.prices.reduce((a, b) => a + b, 0));
   });
 
   it('tippt auch stehende Etagen an und treibt laufende an', () => {
