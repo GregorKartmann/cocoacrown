@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.16.3 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden und Holdings mit gemeinsamen Stufen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.17.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
 
 ## Starten
 
@@ -88,11 +88,11 @@ Login und Cloud-Spielstand laufen über Supabase (`src/config/cloud.ts`: Projekt
 
 ## Freunde (ab 0.14.0) und Supabase-SQL
 
-Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql`, `002_freunde.sql`, `003_holding.sql`, `004_holding_stufen.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
+Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql`, `002_freunde.sql`, `003_holding.sql`, `004_holding_stufen.sql`, `005_konto.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
 
 - `profiles`: Spielername je Konto. Discord-Spieler bekommen ihren Discord-Namen (`full_name` aus den Anmeldedaten), Google-Spieler wählen 3–20 Zeichen.
 - `friendships`: Anfragen und Freundschaften. Gelesen und geschrieben wird nur über die Funktionen `cc_social`, `cc_claim_name`, `cc_friend_request`, `cc_friend_answer`, `cc_friend_remove`, `cc_profile_delete`.
-- Freunde sehen Spielername und Fortschritt (Stadt, Etagen, Kronen, Sterne, Spielzeit), nie die E-Mail-Adresse.
+- Freunde und Holding-Mitglieder sehen Spielername und Fortschritt (Stadt, Zahl der Städte, Etagen, Kronen, Sterne, Spielzeit; seit 0.17.0 ohne App-Version und Speicherzeit, `sharedSummary` in `src/cloud/backend.ts`), nie die E-Mail-Adresse.
 
 ## Holding (ab 0.15.0)
 
@@ -113,6 +113,14 @@ Vier Kategorien mit je 10 Stufen (`src/config/holding.ts`, auf dem Server `publi
 - Manager zählen nach Seltenheit 1/2/4/8 Punkte und verlassen das eigene Spiel.
 - `cc_holding_contribute` bucht Beiträge, nimmt höchstens, was die Stufe noch braucht (Manager ganz), und prüft Tageslimits je Spieler (600 Anteile, 40 Manager-Punkte, 800 Rezeptpunkte, 10 Bohnen, 400 Kronen in 24 Stunden). Das Spiel zieht erst nach der Bestätigung genau die angenommene Menge ab.
 - Die Stufen stehen im Spielstand (Version 12), damit die Boni auch offline wirken.
+
+## Datenschutz (ab 0.17.0)
+
+- `public/datenschutz.html` und `public/impressum.html`: statische Seiten ohne Skripte und ohne Inhalte von anderen Servern, im Service-Worker-Cache auch offline. Verlinkt in den Einstellungen unter „Rechtliches“ und neben jedem Anmelde-Knopf (`src/ui/components/Legal.tsx`). `tests/legal.test.ts` prüft Pflichtinhalte und dass keine Platzhalter `[[…]]` mehr stehen.
+- `supabase/005_konto.sql`: `cc_account_export()` liefert alles, was der Server zum Konto speichert (Konto, Anmeldungen, Sitzungen, Profil, Cloud-Spielstand, Freundschaften, Holding, Einladungen, Beiträge), ohne Token-Spalten. `cc_account_delete()` verlässt die Holding (Übergabe an den dienstältesten Vize) und löscht den Eintrag in `auth.users`; alles andere hängt mit `on delete cascade` daran. Einträge im Auth-Audit-Log werden mitgelöscht, soweit Supabase das erlaubt. `tests/sql_konto.test.ts` prüft beides gegen PGlite.
+- Im Spiel: Einstellungen → Konto & Cloud-Spielstand → „Meine Daten herunterladen“ (JSON-Datei) und „Konto löschen“ (wahlweise auch den Spielstand auf dem Gerät).
+- Ohne Anmeldung stellt die App nur Anfragen an die eigene Adresse; der Browser-Test „Datenschutz“ prüft das.
+- Im Supabase-Dashboard: Authentication → Audit Logs → „Disable writing auth audit logs to project database“ einschalten, damit IP-Adressen nicht dauerhaft in der Datenbank liegen.
 
 ## Autoklicker (ab 0.16.1)
 

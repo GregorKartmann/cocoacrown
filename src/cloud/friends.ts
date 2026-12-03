@@ -1,6 +1,6 @@
 import type { Decimal } from '../core/num';
 import { HOLDING_CATEGORY, HOLDING_RESOURCE, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
-import type { CloudSummary } from './backend';
+import { sharedSummary, type CloudSummary } from './backend';
 import { claimError, contributeError, holdingError, requestMessage, type HoldingData, type HoldingResult, type SocialBackend, type SocialData } from './social';
 
 /** What the holding needs from the running game (GameStore in the app, a stub in tests). */
@@ -99,10 +99,10 @@ export class Friends {
     this.changed();
     try {
       const api = await this.api();
-      let data = await api.social(this.summary());
+      let data = await api.social(sharedSummary(this.summary()));
       if (!data.me && data.provider === 'discord' && data.discord) {
         const r = await api.claimName(null);
-        if (r.ok) data = await api.social(this.summary());
+        if (r.ok) data = await api.social(sharedSummary(this.summary()));
       }
       this.data = data;
       this.holding = data.me ? await api.holding() : null;

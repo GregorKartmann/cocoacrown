@@ -3738,6 +3738,53 @@ button.fil-pin:disabled {
 .cloud-buttons .btn {
   min-height: 40px;
 }
+/* Konto löschen, Daten herunterladen, Rechtliches (0.17.0) */
+.account-delete {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(155, 44, 34, 0.55);
+  background: rgba(255, 240, 232, 0.95);
+}
+.account-delete ul {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.account-local {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.account-local input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+}
+.cloud-small a,
+.legal-links a {
+  color: inherit;
+}
+.cloud-small a {
+  font-weight: 700;
+}
+.legal-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.legal-links .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
 .cloud-delete {
   margin-top: 4px;
   font-size: 12px;

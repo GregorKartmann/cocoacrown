@@ -315,15 +315,31 @@ export class CloudSync {
     });
   }
 
-  /** Deletes the cloud copy and signs out; the device save stays. */
-  deleteCloud(): Promise<void> {
-    if (!this.user) return Promise.resolve();
-    return this.run(async () => {
-      const api = await this.api();
-      await api.remove(this.user!.id);
-      await api.signOut();
-      this.finishSignOut('Cloud-Spielstand gelöscht und abgemeldet.');
+  /**
+   * Deletes the account and everything the server stores about it (0.17.0,
+   * DSGVO Art. 17) and signs out. The game on this device stays; the caller
+   * may reset it. Rejects with the reason if the server refused, and then
+   * nothing changes here.
+   */
+  async deleteAccount(): Promise<void> {
+    if (!this.user) throw new Error('Nicht angemeldet.');
+    let failure: unknown = null;
+    await this.run(async () => {
+      try {
+        await (await this.api()).deleteAccount();
+      } catch (e) {
+        failure = e;
+        return;
+      }
+      this.finishSignOut('Dein Konto und alle Daten auf dem Server sind gelöscht.');
     });
+    if (failure) throw failure;
+  }
+
+  /** Everything the server stores about the player, for the download (0.17.0, DSGVO Art. 15 and 20). */
+  async exportAccount(): Promise<Record<string, unknown>> {
+    if (!this.user) throw new Error('Nicht angemeldet.');
+    return (await this.api()).exportAccount();
   }
 
   private finishSignOut(text: string): void {

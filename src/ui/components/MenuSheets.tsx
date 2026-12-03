@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { CloudPanel } from './CloudPanel';
+import { LegalLinks } from './Legal';
+import { dateStamp, downloadText } from '../download';
 import { canVibrate, isIos } from '../../audio/audio';
 import { RESEARCH } from '../../config/research';
 import { ACHIEVEMENTS } from '../../config/goals';
@@ -139,17 +141,7 @@ export function SettingsSheet({ onClose, installPrompt, onInstall }: { onClose: 
   );
 
   const doExport = () => {
-    const text = store.exportSave();
-    const blob = new Blob([text], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const d = new Date();
-    a.href = url;
-    a.download = `cocoa-crown-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    downloadText(`cocoa-crown-${dateStamp()}.json`, store.exportSave());
     setMsg('Spielstand exportiert.');
   };
 
@@ -242,6 +234,9 @@ export function SettingsSheet({ onClose, installPrompt, onInstall }: { onClose: 
           Auf dem iPhone: In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach startet Cocoa Crown wie eine App und funktioniert offline.
         </div>
       )}
+
+      <div className="section-title">Rechtliches</div>
+      <LegalLinks />
 
       <div className="section-title">Entwicklungsstand · Version {APP_VERSION}</div>
       <ul className="status-list">

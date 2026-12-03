@@ -1,9 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { PROVIDER_NAME, type CloudProvider } from '../../config/cloud';
+import { type CloudProvider } from '../../config/cloud';
 import { formatDuration } from '../../core/format';
 import { getCloud } from '../../cloud';
 import type { CloudSummary } from '../../cloud/backend';
 import type { CloudSync } from '../../cloud/sync';
+import { dateStamp, downloadText } from '../download';
+import { useStore } from '../useGame';
+import { SignInNotice } from './Legal';
 
 const noop = () => () => undefined;
 const zero = () => 0;
@@ -26,7 +29,6 @@ function ago(ms: number | null): string {
 /** Account and cloud save, at the top of the settings' save section. */
 export function CloudPanel() {
   const cloud = useCloud();
-  const [confirmDelete, setConfirmDelete] = useState(false);
   if (!cloud) return null;
   const st = cloud.status;
   const signIn = (p: CloudProvider) => void cloud.signIn(p);
@@ -49,10 +51,7 @@ export function CloudPanel() {
           </div>
           {st === 'connecting' && <p className="cloud-text">Verbinde …</p>}
           {cloud.message && <p className="cloud-text warn">{cloud.message}</p>}
-          <p className="cloud-small">
-            Gespeichert werden dein Spielstand sowie Name, E-Mail-Adresse und Konto-Kennung von {PROVIDER_NAME.google} bzw. {PROVIDER_NAME.discord}, beim Dienst
-            Supabase. Ohne Anmeldung bleibt alles nur auf diesem Gerät.
-          </p>
+          <SignInNotice />
         </>
       )}
 
@@ -87,21 +86,91 @@ export function CloudPanel() {
               Abmelden
             </button>
           </div>
-          <button
-            className="btn ghost small cloud-delete"
-            onClick={() => {
-              if (!confirmDelete) setConfirmDelete(true);
-              else {
-                setConfirmDelete(false);
-                void cloud.deleteCloud();
-              }
-            }}
-            data-testid="cloud-delete"
-          >
-            {confirmDelete ? 'Wirklich löschen? Nochmal tippen' : 'Cloud-Spielstand löschen'}
-          </button>
+          <AccountTools cloud={cloud} />
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Download of everything the server stores (DSGVO Art. 15 and 20) and the
+ * deletion of the account (Art. 17), both without asking anyone.
+ */
+function AccountTools({ cloud }: { cloud: CloudSync }) {
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  const [alsoLocal, setAlsoLocal] = useState(false);
+  const [busy, setBusy] = useState<null | 'export' | 'delete'>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [exported, setExported] = useState(false);
+
+  const doExport = async () => {
+    setBusy('export');
+    setError(null);
+    try {
+      const data = await cloud.exportAccount();
+      downloadText(`cocoa-crown-meine-daten-${dateStamp()}.json`, JSON.stringify(data, null, 2));
+      setExported(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Herunterladen fehlgeschlagen.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doDelete = async () => {
+    setBusy('delete');
+    setError(null);
+    try {
+      await cloud.deleteAccount();
+      if (alsoLocal) store.resetGame();
+    } catch (e) {
+      setError(e instanceof Error ? `${e.message}. Es wurde nichts gelöscht.` : 'Löschen fehlgeschlagen. Es wurde nichts gelöscht.');
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="account-tools">
+      <div className="cloud-buttons">
+        <button className="btn small" disabled={busy !== null} onClick={() => void doExport()} data-testid="account-export">
+          {busy === 'export' ? 'Lädt …' : 'Meine Daten herunterladen'}
+        </button>
+        <button className="btn small red" disabled={busy !== null} onClick={() => setOpen(!open)} data-testid="account-delete-open" aria-expanded={open}>
+          Konto löschen
+        </button>
+      </div>
+      {exported && !open && <p className="cloud-small">Deine Daten wurden als Datei gespeichert.</p>}
+      {open && (
+        <div className="account-delete" data-testid="account-delete">
+          <b>Konto endgültig löschen?</b>
+          <p className="cloud-text">Auf dem Server werden sofort und unwiderruflich gelöscht:</p>
+          <ul>
+            <li>dein Konto mit Name, E-Mail-Adresse und Anmeldedaten von {cloud.providerName || 'Google bzw. Discord'}</li>
+            <li>dein Spielername und dein Cloud-Spielstand</li>
+            <li>deine Freundschaften und Anfragen</li>
+            <li>deine Holding-Mitgliedschaft, Einladungen und Beiträge. Bist du Gründer, übernimmt der dienstälteste Vize, sonst das dienstälteste Mitglied. Die Stufen der Holding bleiben den anderen erhalten.</li>
+          </ul>
+          <p className="cloud-small">
+            Dein {cloud.providerName || 'Google- bzw. Discord'}-Konto selbst bleibt bestehen. Den Zugriff von Cocoa Crown kannst du dort in den Kontoeinstellungen entfernen.
+            Wenn du deine Daten behalten möchtest, lade sie vorher herunter.
+          </p>
+          <label className="account-local">
+            <input type="checkbox" checked={alsoLocal} onChange={(e) => setAlsoLocal(e.target.checked)} data-testid="account-delete-local" />
+            Auch den Spielstand auf diesem Gerät löschen und neu beginnen
+          </label>
+          <div className="cloud-buttons">
+            <button className="btn small" disabled={busy !== null} onClick={() => setOpen(false)}>
+              Abbrechen
+            </button>
+            <button className="btn small red" disabled={busy !== null} onClick={() => void doDelete()} data-testid="account-delete-confirm">
+              {busy === 'delete' ? 'Wird gelöscht …' : 'Endgültig löschen'}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="cloud-text warn">{error}</p>}
     </div>
   );
 }

@@ -10,6 +10,8 @@ interface Row {
 
 /** Postgres unique violation: the player already has a row. */
 const UNIQUE_VIOLATION = '23505';
+/** PostgREST: no such function (supabase/005_konto.sql not run yet). */
+const NO_FUNCTION = 'PGRST202';
 
 function nameOf(meta: Record<string, unknown>, email: string | undefined): string {
   const pick = (k: string) => (typeof meta[k] === 'string' && (meta[k] as string).trim() ? (meta[k] as string).trim() : null);
@@ -101,6 +103,24 @@ export async function supabaseBackend(): Promise<CloudBackend> {
     async remove(userId) {
       const { error } = await table().delete().eq('user_id', userId);
       fail('Cloud-Spielstand löschen', error);
+    },
+    async deleteAccount() {
+      const { error } = await sb.rpc('cc_account_delete');
+      if (error?.code === NO_FUNCTION) throw new Error('Konto löschen ist auf dem Server noch nicht eingerichtet. Bitte später erneut versuchen');
+      fail('Konto löschen', error);
+      // the account is gone: end the session on this device, even if the sign-out call itself fails
+      await sb.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      try {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      } catch {
+        /* storage unavailable */
+      }
+    },
+    async exportAccount() {
+      const { data, error } = await sb.rpc('cc_account_export');
+      if (error?.code === NO_FUNCTION) throw new Error('Der Datenexport ist auf dem Server noch nicht eingerichtet. Bitte später erneut versuchen');
+      fail('Daten herunterladen', error);
+      return data as Record<string, unknown>;
     },
   };
 }

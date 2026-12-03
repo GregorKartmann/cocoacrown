@@ -1,4 +1,4 @@
-import type { CloudSummary } from './backend';
+import type { CloudSummary, SharedSummary } from './backend';
 import type { HoldingCategory, HoldingLevels, HoldingResource } from '../config/holding';
 
 /** A player as friends see them. */
@@ -148,7 +148,7 @@ export interface SocialBackend {
   transfer(userId: string): Promise<HoldingResult>;
   disband(): Promise<HoldingResult>;
   contribute(category: HoldingCategory, resource: HoldingResource, amount: number): Promise<ContributeResult>;
-  social(summary: CloudSummary | null): Promise<SocialData>;
+  social(summary: SharedSummary | null): Promise<SocialData>;
   claimName(name: string | null): Promise<ClaimResult>;
   request(username: string): Promise<RequestResult>;
   answer(id: number, accept: boolean): Promise<boolean>;

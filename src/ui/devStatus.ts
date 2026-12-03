@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.16.3 (Autoklicker deutlich teurer)';
+export const APP_VERSION = '0.17.0 (Datenschutz, Konto löschen, Daten herunterladen)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [
@@ -25,4 +25,5 @@ export const DEV_STATUS: { text: string; done: boolean }[] = [
   { text: '0.14.0: Freunde über Discord- oder Spielernamen, Anfragen, Freundesliste mit Fortschritt', done: true },
   { text: '0.15.0: Holding mit Freunden gründen, einladen, Gründer/Vize/Mitglied, bis 15 Mitglieder', done: true },
   { text: '0.16.0: Holding-Stufen in vier Kategorien, Beiträge aus Geld, Managern, Rezeptpunkten, Bohnen und Kronen, Boni für alle', done: true },
+  { text: '0.17.0: Datenschutzerklärung und Impressum, Konto selbst löschen, eigene Daten herunterladen', done: true },
 ];

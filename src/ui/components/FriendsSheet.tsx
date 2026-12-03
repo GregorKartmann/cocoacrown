@@ -4,6 +4,7 @@ import type { Friends } from '../../cloud/friends';
 import type { SocialFriend } from '../../cloud/social';
 import { Sheet } from './Hud';
 import { useCloud } from './CloudPanel';
+import { SignInNotice } from './Legal';
 import { FriendsIcon, HoldingCrest, useFriends } from './friendsUi';
 import { HoldingTab } from './HoldingPanel';
 
@@ -128,6 +129,7 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
               Mit Discord anmelden
             </button>
           </div>
+          <SignInNotice />
         </div>
       );
     const d = friends.data;

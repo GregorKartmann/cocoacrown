@@ -237,6 +237,38 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       delete server.rows[userId];
       persist();
     },
+    async deleteAccount() {
+      call('deleteAccount');
+      const uid = me();
+      // like supabase/005_konto.sql: leave the holding, then everything that hangs on the account goes
+      leaveHolding(server, uid);
+      for (const h of server.holdings) {
+        h.invites = h.invites.filter((i) => i.user !== uid).map((i) => (i.by === uid ? { ...i, by: '' } : i));
+        h.gifts = h.gifts?.filter((g) => g.user !== uid);
+      }
+      server.friendships = server.friendships.filter((x) => x.requester !== uid && x.addressee !== uid);
+      delete server.profiles[uid];
+      delete server.rows[uid];
+      server.session = null;
+      storage?.removeItem(AUTH_STORAGE_KEY);
+      persist();
+    },
+    async exportAccount() {
+      call('exportAccount');
+      const uid = me();
+      const h = holdingOf(server, uid);
+      const other = (f: FakeFriendship) => (f.requester === uid ? f.addressee : f.requester);
+      return {
+        konto: { id: uid, name: server.session!.name, anbieter: server.session!.provider },
+        profil: server.profiles[uid] ? { spielername: server.profiles[uid].username, fortschritt_fuer_freunde: server.profiles[uid].summary } : null,
+        cloud_spielstand: server.rows[uid] ? { uebersicht: server.rows[uid].summary, gesichert_am: server.rows[uid].updatedAt, daten: server.rows[uid].data } : null,
+        freundschaften: server.friendships
+          .filter((f) => f.requester === uid || f.addressee === uid)
+          .map((f) => ({ mit: server.profiles[other(f)]?.username ?? '?', status: f.status === 'accepted' ? 'befreundet' : 'angefragt' })),
+        holding: h ? { name: h.name, rolle: h.members.find((m) => m.user === uid)!.role } : null,
+        holding_beitraege: (h?.gifts ?? []).filter((g) => g.user === uid).map((g) => ({ kategorie: g.category, ressource: g.resource, menge: g.amount })),
+      };
+    },
   };
 }
 

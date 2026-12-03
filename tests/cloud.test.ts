@@ -208,7 +208,7 @@ describe('Cloud-Spielstand', () => {
     expect(server.rows['u-google'].data).toBe('a:5050');
   });
 
-  it('kein Upload aus einem blockierten zweiten Tab; Abmelden sichert vorher, Löschen entfernt die Zeile', async () => {
+  it('kein Upload aus einem blockierten zweiten Tab; Abmelden sichert vorher', async () => {
     const server = fakeServer();
     const dev = new Device('a:5000', 5000);
     const { sync, storage } = setup(server, dev);
@@ -223,10 +223,45 @@ describe('Cloud-Spielstand', () => {
     expect(sync.status).toBe('signedOut');
     expect(storage.getItem('cocoa-crown:cloud')).toBeNull();
     expect(dev.text).toBe('a:6000');
+  });
+
+  it('Konto löschen entfernt alles auf dem Server und meldet ab; das Spiel auf dem Gerät bleibt', async () => {
+    const server = fakeServer();
+    const dev = new Device('a:5000', 5000);
+    const { sync, storage } = setup(server, dev);
     await sync.signIn('google');
-    await sync.deleteCloud();
+    const api = await sync.socialBackend();
+    await api!.claimName('gregor');
+    expect(await sync.exportAccount()).toMatchObject({
+      konto: { id: 'u-google' },
+      profil: { spielername: 'gregor' },
+      cloud_spielstand: { daten: 'a:5000' },
+    });
+    await sync.deleteAccount();
     expect(server.rows['u-google']).toBeUndefined();
+    expect(server.profiles['u-google']).toBeUndefined();
+    expect(server.session).toBeNull();
     expect(sync.status).toBe('signedOut');
+    expect(sync.user).toBeNull();
+    expect(storage.getItem('cocoa-crown:cloud')).toBeNull();
+    expect(storage.getItem(AUTH_STORAGE_KEY)).toBeNull();
+    expect(dev.text).toBe('a:5000');
+    // signed out: nothing more goes to the server
+    const before = server.calls.length;
+    await sync.upload();
+    await expect(sync.exportAccount()).rejects.toThrow('Nicht angemeldet');
+    expect(server.calls.length).toBe(before);
+  });
+
+  it('lehnt der Server das Löschen ab, bleibt alles wie es war', async () => {
+    const server = fakeServer();
+    const dev = new Device('a:5000', 5000);
+    const { sync } = setup(server, dev);
+    await sync.signIn('google');
+    server.failNext = 1;
+    await expect(sync.deleteAccount()).rejects.toThrow('Netzwerkfehler');
+    expect(sync.user?.id).toBe('u-google');
+    expect(server.rows['u-google']).toBeDefined();
   });
 
   it('in der Vorschau nicht verfügbar', async () => {

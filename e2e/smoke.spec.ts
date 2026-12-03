@@ -686,3 +686,72 @@ test('Holding-Stufen: beitragen mit Anteilen und Manager, Stufe 1, Bonus wirkt (
   expect(state).toEqual({ managers: 0, levels: { produktion: 1 }, name: 'Kakao AG' });
   expect(errors).toEqual([]);
 });
+
+test('Datenschutz: ohne Anmeldung nur Anfragen an die eigene Adresse; Rechtliches erreichbar', async ({ page }) => {
+  const foreign: string[] = [];
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (!['http:', 'https:'].includes(u.protocol)) return;
+    if (u.origin !== 'http://localhost:4173') foreign.push(r.url());
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByTestId('signin-notice')).toContainText('Datenschutzerklärung');
+  await expect(page.getByTestId('signin-notice').getByRole('link', { name: 'Datenschutzerklärung' })).toHaveAttribute('href', 'datenschutz.html');
+  const links = page.getByTestId('legal-links');
+  await expect(links.getByRole('link', { name: 'Datenschutz' })).toHaveAttribute('href', 'datenschutz.html');
+  await expect(links.getByRole('link', { name: 'Impressum' })).toHaveAttribute('href', 'impressum.html');
+  await links.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/legal-settings.png', fullPage: false });
+
+  for (const [path, title] of [
+    ['/datenschutz.html', 'Datenschutzerklärung'],
+    ['/impressum.html', 'Impressum'],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(page.getByRole('link', { name: '‹ Zurück zum Spiel' })).toBeVisible();
+  }
+  await page.goto('/datenschutz.html');
+  await page.screenshot({ path: 'test-results/legal-datenschutz.png', fullPage: false });
+  expect(foreign).toEqual([]);
+});
+
+test('Konto: Daten herunterladen und Konto löschen samt Spielstand auf dem Gerät (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByTestId('cloud-google').click();
+  const panel = page.getByTestId('cloud-panel');
+  await expect(panel).toHaveAttribute('data-status', 'synced');
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('account-export').click()]);
+  expect(download.suggestedFilename()).toMatch(/^cocoa-crown-meine-daten-\d{4}-\d{2}-\d{2}\.json$/);
+  const exported = JSON.parse(await (await import('node:fs/promises')).readFile((await download.path())!, 'utf8'));
+  expect(exported.konto.id).toBe('u-google');
+  expect(exported.cloud_spielstand.daten).toContain('cocoa-crown-save');
+
+  // some progress that the local reset must remove
+  await page.evaluate(() => {
+    const s = (window as unknown as { __cc: { store: { state: { stats: { playSeconds: number } } } } }).__cc.store.state;
+    s.stats.playSeconds = 99_999;
+  });
+  await page.getByTestId('account-delete-open').click();
+  const box = page.getByTestId('account-delete');
+  await expect(box).toContainText('Konto endgültig löschen?');
+  await expect(box).toContainText('Google-Konto selbst bleibt bestehen');
+  await page.getByTestId('account-delete-local').check();
+  await page.screenshot({ path: 'test-results/account-delete.png', fullPage: false });
+  await page.getByTestId('account-delete-confirm').click();
+  await expect(panel).toHaveAttribute('data-status', 'signedOut');
+  const server = await page.evaluate(() => JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!));
+  expect(server.rows['u-google']).toBeUndefined();
+  expect(server.session).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('cocoa-crown:auth'))).toBeNull();
+  const play = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { stats: { playSeconds: number } } } } }).__cc.store.state.stats.playSeconds);
+  expect(play).toBeLessThan(100);
+  expect(errors).toEqual([]);
+});

@@ -19,6 +19,16 @@ export interface CloudSummary {
   cities: number;
 }
 
+/**
+ * What friends and holding members see of a player's progress (0.17.0: only
+ * what the lists show, no app version and no save time).
+ */
+export type SharedSummary = Pick<CloudSummary, 'city' | 'cities' | 'floors' | 'crowns' | 'stars' | 'playSeconds'>;
+
+export function sharedSummary(s: CloudSummary): SharedSummary {
+  return { city: s.city, cities: s.cities, floors: s.floors, crowns: s.crowns, stars: s.stars, playSeconds: s.playSeconds };
+}
+
 export interface RemoteSave {
   data: string;
   summary: CloudSummary;
@@ -41,6 +51,13 @@ export interface CloudBackend {
   /** Writes only if the row is still at `ifUpdatedAt`; resolves to the new updatedAt, or null on a conflict. */
   update(userId: string, data: string, summary: CloudSummary, ifUpdatedAt: string): Promise<string | null>;
   remove(userId: string): Promise<void>;
+  /**
+   * Deletes the account with everything the server stores about it and ends
+   * the session on this device (0.17.0, DSGVO Art. 17).
+   */
+  deleteAccount(): Promise<void>;
+  /** Everything the server stores about the signed-in player (0.17.0, DSGVO Art. 15 and 20). */
+  exportAccount(): Promise<Record<string, unknown>>;
   /** Friends functions (0.14.0). */
   readonly social?: SocialBackend;
 }
