@@ -10,7 +10,7 @@ import { R, whyNot } from '../../sim/research';
 import { DAILY_BY_ID, DAILY_REWARD, GOAL_ICON } from '../../config/goals';
 import { artUrl } from '../../render/assets';
 import { dailyTitle, goalsAttention } from './GoalsSheet';
-import type { StationId } from '../../sim/types';
+import type { BoostKind, StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
 import { HoldingIcon, useFriends } from './friendsUi';
 import { IconBolt, IconBox, IconClose, IconCoin, IconCrown, IconFactory, IconGear, IconGift, IconLab, IconLift, IconManager, IconQuest, IconStats, IconTruck, IconWatch } from '../icons';
@@ -130,9 +130,9 @@ export function TopBar({
       {s.boosts.length > 0 && (
         <div className="boosts">
           {s.boosts.map((b) => (
-            <span key={b.kind} className="boost">
+            <span key={b.kind} className={`boost ${b.kind}`} data-testid={`boost-${b.kind}`}>
               <IconBolt />
-              {b.kind === 'rush' ? 'Goldrausch' : 'Express'} ×{b.factor} · {Math.ceil(b.remaining)} s
+              {BOOST_NAME[b.kind]} ×{b.factor} · {formatDuration(Math.ceil(b.remaining))}
             </span>
           ))}
         </div>
@@ -142,6 +142,8 @@ export function TopBar({
 }
 
 /* ------------------------------------------------------------------ */
+
+const BOOST_NAME: Record<BoostKind, string> = { rush: 'Goldrausch', express: 'Express', gift: 'Geschenk' };
 
 export function QuestCard({ onFocus, onClaim, onOpenGoals }: { onFocus: (id: StationId) => void; onClaim: () => void; onOpenGoals: () => void }) {
   useGameVersion();

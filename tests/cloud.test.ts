@@ -524,3 +524,85 @@ describe('Holding-Stufen (0.16.0)', () => {
     expect(s.holding.levels).toEqual({ produktion: 2 });
   });
 });
+
+describe('Freunde besuchen und beschenken (0.18.0)', () => {
+  it('Schaufenster, Daumen, Geschenk; Abholen füllt den Boost-Vorrat im Spiel', async () => {
+    const server = fakeServer();
+    const { Friends } = await import('../src/cloud/friends');
+    const { createGame } = await import('../src/sim/init');
+    const { showcaseOf } = await import('../src/cloud/showcase');
+    const { D } = await import('../src/core/num');
+    const state = createGame(0);
+    state.floors[1].unlocked = true;
+    state.floors[1].level = 12;
+    const said: string[] = [];
+    let stock = 0;
+    const game = {
+      available: () => 0,
+      sharePrice: () => D(1),
+      pay: () => undefined,
+      setLevels: () => undefined,
+      showcase: () => showcaseOf(state),
+      addGiftBoosts: (n: number) => (stock += n),
+      toast: (t: string) => said.push(t),
+    };
+    const as = async (provider: 'google' | 'discord', name?: string) => {
+      server.session = null;
+      const dev = new Device(`${provider}:1000`, 1000);
+      const { sync } = setup(server, dev);
+      const f = new Friends(sync, () => dev.summary(), () => clock, game);
+      await sync.signIn(provider);
+      for (let i = 0; i < 5 && f.loading; i++) await settle();
+      if (name) await f.claimName(name);
+      await f.refresh();
+      return f;
+    };
+    const d = await as('discord');
+    const g = await as('google', 'gregor');
+    await g.request('testspielerin');
+    server.session = { id: 'u-discord', name: 'T', provider: 'discord' };
+    await d.refresh();
+    await d.answer(d.data!.incoming[0].id, true);
+
+    // Testspielerin visits Gregor: his Schaufenster came with his last refresh
+    const v = await d.visit('u-google');
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(v.username).toBe('gregor');
+    expect(v.showcase).toMatchObject({ v: 1, city: 'stammhaus', floors: [{ level: 1 }, { level: 12 }] });
+    expect(await d.like('u-google', 'gregor')).toBe(true);
+    expect(await d.like('u-google', 'gregor')).toBe(false);
+    expect(said[said.length - 1]).toBe('Du hast gregor heute schon einen Daumen dagelassen.');
+    expect(await d.sendGift('u-google', 'gregor')).toBe(true);
+    expect(d.data?.sent_today).toEqual(['u-google']);
+    expect(d.data?.liked_today).toEqual(['u-google']);
+
+    // Gregor sees gift and thumb, the dot counts the gift; picking up fills the stock
+    server.session = { id: 'u-google', name: 'G', provider: 'google' };
+    await g.refresh();
+    expect(g.data?.gifts).toEqual([expect.objectContaining({ from: 'testspielerin' })]);
+    expect(g.data?.likes_today).toEqual([expect.objectContaining({ username: 'testspielerin' })]);
+    expect(g.incoming).toBe(1);
+    expect(await g.claimGifts()).toBe(1);
+    expect(stock).toBe(1);
+    expect(said[said.length - 1]).toBe('Ein Geschenk-Boost von testspielerin im Vorrat.');
+    expect(g.data?.gifts).toEqual([]);
+    expect(g.incoming).toBe(0);
+    expect(await g.claimGifts()).toBe(0);
+    expect(stock).toBe(1);
+  });
+
+  it('kaputte Schaufenster aus dem Netz werden nicht angezeigt', async () => {
+    const { parseShowcase, showcaseOf } = await import('../src/cloud/showcase');
+    const { createGame } = await import('../src/sim/init');
+    const good = showcaseOf(createGame(0));
+    expect(parseShowcase(JSON.parse(JSON.stringify(good)))).toEqual(good);
+    expect(parseShowcase(null)).toBeNull();
+    expect(parseShowcase({ ...good, city: 'atlantis' })).toBeNull();
+    expect(parseShowcase({ ...good, floors: [{ level: -1, manager: null }] })).toBeNull();
+    expect(parseShowcase({ ...good, floors: new Array(20).fill({ level: 1, manager: null }) })).toBeNull();
+    const odd = parseShowcase({ ...good, lift: { level: 3, manager: { name: 'x'.repeat(80), category: 'lift', rarity: 0, hair: 0 } } });
+    expect(odd?.lift.manager).toBeNull();
+    expect(parseShowcase({ ...good, cities: ['stammhaus', 'stammhaus', 'atlantis'] })?.cities).toEqual(['stammhaus']);
+  });
+});

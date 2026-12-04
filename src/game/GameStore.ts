@@ -23,6 +23,8 @@ import type { ShopItem } from '../config/winter';
 import { eventNow } from './clock';
 import { HOLDING_CATEGORIES, HOLDING_CATEGORY, MANAGER_POINTS, SHARE_MIN_INCOME, SHARE_SECONDS, type HoldingLevels, type HoldingResource } from '../config/holding';
 import { crownsFree } from '../sim/treasury';
+import { GIFT } from '../config/friends';
+import { formatDuration } from '../core/format';
 
 export type UiEvent =
   | { type: 'toast'; text: string; tone?: 'info' | 'good' | 'warn' | 'gold' }
@@ -574,6 +576,26 @@ export class GameStore {
     } else this.emit({ type: 'fail' });
     this.notify(true);
     return !!r;
+  }
+
+  /** Gift boosts picked up from friends go into the stock (0.18.0). */
+  addGiftBoosts(n: number): void {
+    if (!(n > 0)) return;
+    A.addGiftBoosts(this.state, n);
+    this.persist(false);
+    this.notify(true);
+  }
+
+  /** Starts one gift boost from the stock; another one while it runs adds its time. */
+  startGiftBoost(): boolean {
+    const ok = A.startGiftBoost(this.state);
+    if (ok) {
+      const b = this.state.boosts.find((x) => x.kind === 'gift');
+      this.emit({ type: 'toast', text: `Geschenk-Boost: ${GIFT.factor}× Tempo für Etagen, Aufzug und Lieferwagen, noch ${formatDuration(Math.ceil(b?.remaining ?? GIFT.duration))}`, tone: 'gold' });
+      this.persist(false);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
   }
 
   /** Uses a golden bean from the reward inventory. */

@@ -2,12 +2,31 @@ import { AUTH_STORAGE_KEY, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
 import { HOLDING_MAX_LEVEL, HOLDING_RESOURCE, stageNeeds, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
 import { HOLDING_MAX, HOLDING_NAME_RULE, VIZE_MAX, type ClaimResult, type HoldingData, type HoldingResult, type HoldingRole, type RequestResult, type SocialBackend, type SocialData } from './social';
+import { GIFT } from '../config/friends';
+import type { Showcase } from './showcase';
 
 interface FakeProfile {
   username: string;
   provider: string;
   summary: Partial<CloudSummary>;
   seen: string;
+  showcase?: Showcase | null;
+}
+
+/** Gifts and thumbs (supabase/006_freunde_besuch.sql); the fake's day is the UTC date of its clock. */
+interface FakeGift {
+  sender: string;
+  recipient: string;
+  day: string;
+  at: number;
+  claimed: number | null;
+}
+
+interface FakeLike {
+  liker: string;
+  owner: string;
+  day: string;
+  at: number;
 }
 
 interface FakeHolding {
@@ -48,6 +67,8 @@ export interface FakeServer {
   discord: Record<string, string>;
   /** Holdings, with the same rules as supabase/003_holding.sql. */
   holdings: FakeHolding[];
+  gifts: FakeGift[];
+  likes: FakeLike[];
 }
 
 export function fakeServer(): FakeServer {
@@ -62,6 +83,8 @@ export function fakeServer(): FakeServer {
     nextId: 1,
     discord: { 'u-discord': 'testspielerin' },
     holdings: [],
+    gifts: [],
+    likes: [],
   };
 }
 
@@ -97,16 +120,22 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
   const pair = (a: string, b: string) => server.friendships.find((f) => (f.requester === a && f.addressee === b) || (f.requester === b && f.addressee === a));
   const player = (id: string) => ({ user_id: id, username: server.profiles[id].username, provider: server.profiles[id].provider });
   const nameTaken = (name: string, uid: string) => Object.entries(server.profiles).some(([id, p]) => p.username === name && id !== uid);
+  const today = () => new Date(server.clock).toISOString().slice(0, 10);
+  const friends = (a: string, b: string) => pair(a, b)?.status === 'accepted' && !!server.profiles[a] && !!server.profiles[b];
   const social: SocialBackend = {
-    async social(summary): Promise<SocialData> {
+    async social(summary, showcase): Promise<SocialData> {
       call('social');
       const uid = me();
       const own = server.profiles[uid];
+      const keep = server.clock - GIFT.keepDays * 86_400_000;
+      server.gifts = server.gifts.filter((g) => g.at >= keep);
+      server.likes = server.likes.filter((l) => l.at >= keep);
       if (own && summary) {
         own.summary = summary;
         own.seen = stamp();
-        persist();
       }
+      if (own && showcase) own.showcase = showcase;
+      persist();
       const provider = server.session!.provider as string;
       if (!own) return { me: null, provider, discord: provider === 'discord' ? (server.discord[uid] ?? null) : null, friends: [], incoming: [], outgoing: [] };
       const mine = server.friendships.filter((f) => f.requester === uid || f.addressee === uid);
@@ -120,7 +149,60 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
           .sort((a, b) => a.username.localeCompare(b.username)),
         incoming: mine.filter((f) => f.status === 'pending' && f.addressee === uid && server.profiles[f.requester]).map((f) => ({ ...player(f.requester), id: f.id, at: f.at })),
         outgoing: mine.filter((f) => f.status === 'pending' && f.requester === uid && server.profiles[f.addressee]).map((f) => ({ ...player(f.addressee), id: f.id, at: f.at })),
+        gifts: server.gifts
+          .filter((g) => g.recipient === uid && g.claimed === null && server.profiles[g.sender])
+          .map((g) => ({ from: server.profiles[g.sender].username, at: new Date(g.at).toISOString() })),
+        received_today: server.gifts.filter((g) => g.recipient === uid && g.day === today()).length,
+        sent_today: server.gifts.filter((g) => g.sender === uid && g.day === today()).map((g) => g.recipient),
+        liked_today: server.likes.filter((l) => l.liker === uid && l.day === today()).map((l) => l.owner),
+        likes_today: server.likes
+          .filter((l) => l.owner === uid && l.day === today() && server.profiles[l.liker])
+          .map((l) => ({ username: server.profiles[l.liker].username, at: new Date(l.at).toISOString() })),
       };
+    },
+    async visit(userId) {
+      call('visit');
+      const uid = me();
+      if (!friends(uid, userId)) return { ok: false, error: 'not_friend' };
+      const p = server.profiles[userId];
+      return {
+        ok: true,
+        username: p.username,
+        summary: p.summary,
+        showcase: p.showcase ?? null,
+        seen: p.seen,
+        liked: server.likes.some((l) => l.liker === uid && l.owner === userId && l.day === today()),
+        gifted: server.gifts.some((g) => g.sender === uid && g.recipient === userId && g.day === today()),
+        likes_today: server.likes.filter((l) => l.owner === userId && l.day === today()).length,
+      };
+    },
+    async like(userId) {
+      call('like');
+      const uid = me();
+      if (!friends(uid, userId)) return { ok: false, error: 'not_friend' };
+      if (server.likes.some((l) => l.liker === uid && l.owner === userId && l.day === today())) return { ok: false, error: 'already' };
+      server.likes.push({ liker: uid, owner: userId, day: today(), at: server.clock });
+      persist();
+      return { ok: true };
+    },
+    async sendGift(userId) {
+      call('sendGift');
+      const uid = me();
+      if (!friends(uid, userId)) return { ok: false, error: 'not_friend' };
+      if (server.gifts.some((g) => g.sender === uid && g.recipient === userId && g.day === today())) return { ok: false, error: 'already' };
+      if (server.gifts.filter((g) => g.recipient === userId && g.day === today()).length >= GIFT.dailyReceive) return { ok: false, error: 'full' };
+      server.gifts.push({ sender: uid, recipient: userId, day: today(), at: server.clock, claimed: null });
+      persist();
+      return { ok: true };
+    },
+    async claimGifts() {
+      call('claimGifts');
+      const uid = me();
+      const waiting = server.gifts.filter((g) => g.recipient === uid && g.claimed === null);
+      for (const g of waiting) g.claimed = server.clock;
+      persist();
+      const from = waiting.map((g) => server.profiles[g.sender]?.username).filter((n): n is string => !!n).sort();
+      return { ok: true, count: from.length, from };
     },
     async claimName(name): Promise<ClaimResult> {
       call('claimName');
@@ -188,6 +270,8 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       leaveHolding(server, uid);
       for (const h of server.holdings) h.invites = h.invites.filter((i) => i.user !== uid);
       server.friendships = server.friendships.filter((x) => x.requester !== uid && x.addressee !== uid);
+      server.gifts = server.gifts.filter((g) => g.sender !== uid && g.recipient !== uid);
+      server.likes = server.likes.filter((l) => l.liker !== uid && l.owner !== uid);
       delete server.profiles[uid];
       persist();
     },
@@ -247,6 +331,8 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
         h.gifts = h.gifts?.filter((g) => g.user !== uid);
       }
       server.friendships = server.friendships.filter((x) => x.requester !== uid && x.addressee !== uid);
+      server.gifts = server.gifts.filter((g) => g.sender !== uid && g.recipient !== uid);
+      server.likes = server.likes.filter((l) => l.liker !== uid && l.owner !== uid);
       delete server.profiles[uid];
       delete server.rows[uid];
       server.session = null;
@@ -260,7 +346,11 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       const other = (f: FakeFriendship) => (f.requester === uid ? f.addressee : f.requester);
       return {
         konto: { id: uid, name: server.session!.name, anbieter: server.session!.provider },
-        profil: server.profiles[uid] ? { spielername: server.profiles[uid].username, fortschritt_fuer_freunde: server.profiles[uid].summary } : null,
+        profil: server.profiles[uid]
+          ? { spielername: server.profiles[uid].username, fortschritt_fuer_freunde: server.profiles[uid].summary, schaufenster: server.profiles[uid].showcase ?? null }
+          : null,
+        geschenke_an_dich: server.gifts.filter((g) => g.recipient === uid).map((g) => ({ von: server.profiles[g.sender]?.username ?? '?', abgeholt: g.claimed !== null })),
+        daumen_an_dich: server.likes.filter((l) => l.owner === uid).map((l) => ({ von: server.profiles[l.liker]?.username ?? '?' })),
         cloud_spielstand: server.rows[uid] ? { uebersicht: server.rows[uid].summary, gesichert_am: server.rows[uid].updatedAt, daten: server.rows[uid].data } : null,
         freundschaften: server.friendships
           .filter((f) => f.requester === uid || f.addressee === uid)

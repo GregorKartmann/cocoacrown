@@ -174,7 +174,7 @@ describe('Tagesziele', () => {
       rewards.push(...b.streakRewards.map((r) => `${d + 1}:${r.kind}`));
     }
     expect(rewards).toEqual(['3:managerHireCredit', '7:goldenBean']);
-    expect(s.rewards).toEqual({ freeHires: 1, goldenBeans: 1 });
+    expect(s.rewards).toEqual({ freeHires: 1, goldenBeans: 1, giftBoosts: 0 });
     expect(visibleStreak(s, T0 + 7 * DAY)).toBe(7);
     // a missed day breaks it
     expect(visibleStreak(s, T0 + 8 * DAY)).toBe(0);
@@ -227,7 +227,7 @@ describe('Spielstand v4', () => {
     expect(back.stats.maxFloorLevel).toBe(60);
     expect(back.stats.maxFloors).toBe(5);
     expect(back.goals.claimed).toEqual([]);
-    expect(back.rewards).toEqual({ freeHires: 0, goldenBeans: 0 });
+    expect(back.rewards).toEqual({ freeHires: 0, goldenBeans: 0, giftBoosts: 0 });
     expect(claimableAchievements(back).map((a) => a.id)).toEqual(expect.arrayContaining(['charges_10', 'charges_250', 'upgrade_50', 'floor_5']));
   });
 });

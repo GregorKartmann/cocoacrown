@@ -19,7 +19,7 @@ import type { FilialenState, FloorState, GameState, LiftState, PrestigeState, Re
  * v10: Filialbonus (filialen.cities: Ausbaugrad of the cities left behind).
  * v11: own factory per city (filialen.opened/current/saved/starsGiven).
  */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 export function defaultSettings(): Settings {
   return { notation: 'short', sound: true, music: true, haptics: true, buyMode: 1, winterDecor: true };
@@ -132,7 +132,7 @@ export function createGame(now = Date.now(), seed = randomSeed(), settings: Sett
     research: defaultResearch(),
     filialen: defaultFilialen(),
     goals: { claimed: [] },
-    rewards: { freeHires: 0, goldenBeans: 0 },
+    rewards: { freeHires: 0, goldenBeans: 0, giftBoosts: 0 },
     daily: defaultDaily(),
     winter: freshWinter(),
     contracts: defaultContracts(),

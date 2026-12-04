@@ -25,6 +25,8 @@
  *       Ausbaugrad of 70 %, about what the 10th floor stands at
  *  12 – Holding-Stufen (0.16.0): no holding levels yet; they arrive with the
  *       next refresh from the server
+ *  13 – Geschenke von Freunden (0.18.0): no gift boosts in stock yet; boost
+ *       kind "gift" (older versions refuse such a save instead of breaking)
  *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
  *       (the Meisterbuch opens at once if the lab is complete), records for
  *       crowns, lab and treasury taken from the current game
@@ -37,6 +39,7 @@ export type Migration = (data: Record<string, unknown>) => Record<string, unknow
 
 export const MIGRATIONS: Record<number, Migration> = {
   11: (d) => ({ ...d, holding: { levels: {}, name: null } }),
+  12: (d) => ({ ...d, rewards: { ...((d.rewards as Record<string, unknown> | undefined) ?? {}), giftBoosts: 0 } }),
   1: (d) => {
     const stats = (d.stats ?? {}) as Record<string, unknown>;
     return {

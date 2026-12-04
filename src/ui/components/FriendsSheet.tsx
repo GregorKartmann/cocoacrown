@@ -7,6 +7,8 @@ import { useCloud } from './CloudPanel';
 import { SignInNotice } from './Legal';
 import { FriendsIcon, HoldingCrest, useFriends } from './friendsUi';
 import { HoldingTab } from './HoldingPanel';
+import { GiftBox, ThumbIcon, VisitView } from './FriendVisit';
+import { IconGift } from '../icons';
 
 function seenText(iso: string | undefined): string {
   if (!iso) return '';
@@ -19,11 +21,20 @@ function seenText(iso: string | undefined): string {
 
 const via = (provider: string) => (provider === 'discord' ? 'Discord' : provider === 'google' ? 'Google' : '');
 
-function FriendCard({ f, onRemove }: { f: SocialFriend; onRemove: () => void }) {
+interface FriendExtras {
+  /** False while the server still runs 0.17 (no visits and gifts yet). */
+  social: boolean;
+  gifted: boolean;
+  liked: boolean;
+  onVisit: () => void;
+  onGift: () => void;
+}
+
+function FriendCard({ f, onRemove, x }: { f: SocialFriend; onRemove: () => void; x: FriendExtras }) {
   const [confirm, setConfirm] = useState(false);
   const s = f.summary;
   return (
-    <div className="friend-card" data-testid={`friend-${f.username}`}>
+    <div className="friend-card friend-wide" data-testid={`friend-${f.username}`}>
       <div className="friend-main">
         <b>{f.username}</b> <small className="friend-via">{via(f.provider)}</small>
         {s.city ? (
@@ -38,18 +49,36 @@ function FriendCard({ f, onRemove }: { f: SocialFriend; onRemove: () => void }) 
         <small className="friend-seen">
           {seenText(f.seen)}
           {s.playSeconds ? ` · Spielzeit ${formatDuration(s.playSeconds)}` : ''}
+          {x.liked && (
+            <>
+              {' · '}
+              <ThumbIcon size={13} />
+            </>
+          )}
         </small>
       </div>
-      <button
-        className="btn ghost small friend-remove"
+      <div className="friend-actions">
+        {x.social && (
+          <>
+            <button className="btn small gold" onClick={x.onVisit} data-testid={`friend-visit-${f.username}`}>
+              Besuchen
+            </button>
+            <button className="btn small" disabled={x.gifted} onClick={x.onGift} data-testid={`friend-gift-${f.username}`}>
+              <IconGift size={16} /> {x.gifted ? 'Beschenkt' : 'Schenken'}
+            </button>
+          </>
+        )}
+        <button
+          className="btn ghost small friend-remove"
         onClick={() => {
           if (!confirm) setConfirm(true);
           else onRemove();
         }}
         data-testid={`friend-remove-${f.username}`}
       >
-        {confirm ? 'Sicher?' : 'Entfernen'}
-      </button>
+          {confirm ? 'Sicher?' : 'Entfernen'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -105,6 +134,7 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
   const [search, setSearch] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [visiting, setVisiting] = useState<SocialFriend | null>(null);
   useEffect(() => {
     if (!friends) return;
     void friends.refresh();
@@ -145,7 +175,7 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
         <p className="cloud-text">Lade …</p>
       );
     if (!d.me) return <NameForm friends={friends} discord={d.discord} />;
-    const requests = d.incoming.length;
+    const requests = d.incoming.length + (d.gifts?.length ?? 0);
     const invites = friends.holding?.invites.length ?? 0;
     return (
       <>
@@ -167,6 +197,8 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
     const d = friends!.data!;
     const fr = friends!;
     const me = d.me!;
+    if (visiting) return <VisitView friends={fr} friend={visiting} onBack={() => setVisiting(null)} />;
+    const social = d.gifts !== undefined;
     return (
       <>
         <div className="friends-box friends-me" data-testid="friends-me">
@@ -181,6 +213,7 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
           )}
         </div>
         {renaming && <NameForm friends={fr} rename={me.username} />}
+        {social && <GiftBox friends={fr} data={d} />}
 
         <div className="friends-box">
           <b className="cloud-title">Freund hinzufügen</b>
@@ -237,7 +270,18 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
         <div className="section-title">Deine Freunde ({d.friends.length})</div>
         {d.friends.length === 0 && <p className="cloud-text">Noch keine Freunde. Frag nach ihrem Discord-Namen oder Spielernamen und schick eine Anfrage.</p>}
         {d.friends.map((f) => (
-          <FriendCard key={f.user_id} f={f} onRemove={() => void fr.remove(f.user_id)} />
+          <FriendCard
+            key={f.user_id}
+            f={f}
+            onRemove={() => void fr.remove(f.user_id)}
+            x={{
+              social,
+              gifted: d.sent_today?.includes(f.user_id) ?? false,
+              liked: d.liked_today?.includes(f.user_id) ?? false,
+              onVisit: () => setVisiting(f),
+              onGift: () => void fr.sendGift(f.user_id, f.username),
+            }}
+          />
         ))}
 
         {d.outgoing.length > 0 && (
@@ -257,8 +301,8 @@ export function FriendsSheet({ onClose, initial = 'holding' }: { onClose: () => 
         )}
 
         <p className="flavor" style={{ marginTop: 12 }}>
-          Freunde und Holding-Mitglieder sehen deinen Spielernamen und deinen Fortschritt (Stadt, Etagen, Kronen, Sterne, Spielzeit), nie deine E-Mail-Adresse.
-          Löschen entfernt auch deine Holding-Mitgliedschaft.
+          Freunde und Holding-Mitglieder sehen deinen Spielernamen und deinen Fortschritt (Stadt, Etagen, Kronen, Sterne, Spielzeit), Freunde beim Besuch auch dein
+          Schaufenster (Etagen mit Level und Manager), nie deine E-Mail-Adresse. Löschen entfernt auch Holding-Mitgliedschaft, Geschenke und Daumen.
         </p>
         <button
           className="btn ghost small cloud-delete"

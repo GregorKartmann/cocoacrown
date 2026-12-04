@@ -755,3 +755,125 @@ test('Konto: Daten herunterladen und Konto löschen samt Spielstand auf dem Ger�
   expect(play).toBeLessThan(100);
   expect(errors).toEqual([]);
 });
+
+test('Freunde: Geschenk abholen und starten, Fabrik besuchen, Daumen und Boost schenken (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  await page.getByTestId('nav-holding').click();
+  await page.getByTestId('friends-signin').getByRole('button', { name: 'Mit Discord anmelden' }).click();
+  await page.getByTestId('tab-friends').click();
+  await expect(page.getByTestId('friends-me')).toContainText('testspielerin');
+  await page.keyboard.press('Escape');
+
+  // Anna is a friend, has a Schaufenster, and left a gift and a thumb today
+  await page.evaluate(() => {
+    const server = JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!);
+    const at = new Date(server.clock).toISOString();
+    const day = at.slice(0, 10);
+    server.profiles['u-anna'] = {
+      username: 'anna.b',
+      provider: 'google',
+      summary: { city: 'Brüssel', floors: 3, crowns: 1460, stars: 4, playSeconds: 90_000, cities: 2 },
+      seen: at,
+      showcase: {
+        v: 1,
+        city: 'bruessel',
+        cities: ['stammhaus', 'bruessel'],
+        floors: [
+          { level: 120, manager: { name: 'Clara Hoffmann', category: 'floor', rarity: 2, hair: 1 } },
+          { level: 80, manager: null },
+          { level: 40, manager: { name: 'Jonas Brandt', category: 'floor', rarity: 3, hair: 0 } },
+        ],
+        lift: { level: 60, manager: { name: 'Paul Weber', category: 'lift', rarity: 1, hair: 0 } },
+        ship: { level: 55, manager: null },
+      },
+    };
+    server.friendships.push({ id: 77, requester: 'u-anna', addressee: 'u-discord', status: 'accepted', at });
+    server.gifts.push({ sender: 'u-anna', recipient: 'u-discord', day, at: server.clock, claimed: null });
+    server.likes.push({ liker: 'u-anna', owner: 'u-discord', day, at: server.clock });
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+  });
+  await page.evaluate(() => (window as unknown as { __cc: { friends: () => { refresh(): Promise<void> } } }).__cc.friends().refresh());
+  await expect(page.getByTestId('nav-holding').locator('.dot')).toBeVisible();
+  await page.getByTestId('nav-holding').click();
+  await page.getByTestId('tab-friends').click();
+
+  const box = page.getByTestId('gift-box');
+  await expect(box).toContainText('Ein Geschenk von anna.b');
+  await expect(page.getByTestId('gift-likes')).toContainText('anna.b');
+  await expect(page.getByTestId('gift-stock')).toHaveText('Geschenk-Boosts: 0');
+  await page.getByTestId('gift-claim').click();
+  await expect(page.getByTestId('gift-stock')).toHaveText('Geschenk-Boosts: 1');
+  await expect(box).not.toContainText('Ein Geschenk von');
+  await page.screenshot({ path: 'test-results/friends-gifts.png' });
+  await page.getByTestId('gift-start').click();
+  await expect(page.getByTestId('gift-stock')).toHaveText('Geschenk-Boosts: 0');
+  await expect(box).toContainText('läuft noch');
+  await expect(page.getByTestId('boost-gift')).toContainText('Geschenk ×2');
+
+  await page.getByTestId('friend-visit-anna.b').click();
+  const visit = page.getByTestId('visit');
+  await expect(visit).toContainText('anna.b');
+  await expect(visit).toContainText('Brüssel');
+  await expect(page.getByTestId('visit-stations')).toContainText('Etage 3: Schokoladentafeln');
+  await expect(page.getByTestId('visit-stations')).toContainText('Level 120');
+  await expect(page.getByTestId('visit-stations')).toContainText('Clara Hoffmann');
+  await expect(page.getByTestId('visit-cities')).toContainText('Stammhaus');
+  await page.getByTestId('visit-like').click();
+  await expect(page.getByTestId('visit-like')).toHaveText(/Daumen dagelassen/);
+  await expect(page.getByTestId('visit-like')).toBeDisabled();
+  await expect(page.getByTestId('visit-likes')).toContainText('Heute 1 Daumen hoch');
+  await page.getByTestId('visit-gift').click();
+  await expect(page.getByTestId('visit-gift')).toHaveText(/Heute beschenkt/);
+  await page.screenshot({ path: 'test-results/friends-visit.png', fullPage: false });
+  await page.getByTestId('visit-back').click();
+  await expect(page.getByTestId('friend-gift-anna.b')).toBeDisabled();
+  await expect(page.getByTestId('friend-gift-anna.b')).toContainText('Beschenkt');
+
+  const server = await page.evaluate(() => JSON.parse(localStorage.getItem('cocoa-crown:fakecloud')!));
+  expect(server.gifts.filter((g: { sender: string; recipient: string }) => g.sender === 'u-discord' && g.recipient === 'u-anna')).toHaveLength(1);
+  expect(server.likes.filter((l: { liker: string }) => l.liker === 'u-discord')).toHaveLength(1);
+  // the own Schaufenster went to the server with the refresh
+  expect(server.profiles['u-discord'].showcase).toMatchObject({ v: 1, city: 'stammhaus' });
+  expect(errors).toEqual([]);
+});
+
+test('Patch Notes: nicht für neue Spieler, einmal nach einem Update, jederzeit in den Einstellungen', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await expect(page.getByTestId('patch-notes')).toHaveCount(0);
+  const version = await page.evaluate(() => localStorage.getItem('cocoa-crown:patchnotes'));
+  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+
+  // the device last showed 0.16.3: after the update it explains what came since
+  await page.evaluate(() => localStorage.setItem('cocoa-crown:patchnotes', '0.16.3'));
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  if (await page.getByTestId('offline-dialog').isVisible()) await page.getByTestId('collect').click();
+  const dlg = page.getByTestId('patch-notes');
+  await expect(dlg).toBeVisible();
+  await expect(dlg).toContainText(`Neu in Version ${version}`);
+  await expect(page.getByTestId('patch-0.17.0')).toContainText('Datenschutz');
+  await expect(page.getByTestId('patch-0.16.3')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/patch-notes.png' });
+  await page.getByTestId('patch-notes-close').click();
+  await expect(dlg).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('cocoa-crown:patchnotes'))).toBe(version);
+
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('patch-notes')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByTestId('whats-new').click();
+  await expect(page.getByTestId('patch-notes')).toContainText('Die letzten Updates');
+  await expect(page.getByTestId('patch-0.16.0')).toBeVisible();
+  await page.getByTestId('patch-notes-close').click();
+  await expect(page.getByTestId('patch-notes')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -149,7 +149,7 @@ function AccountTools({ cloud }: { cloud: CloudSync }) {
           <ul>
             <li>dein Konto mit Name, E-Mail-Adresse und Anmeldedaten von {cloud.providerName || 'Google bzw. Discord'}</li>
             <li>dein Spielername und dein Cloud-Spielstand</li>
-            <li>deine Freundschaften und Anfragen</li>
+            <li>deine Freundschaften und Anfragen, Geschenke und Daumen</li>
             <li>deine Holding-Mitgliedschaft, Einladungen und Beiträge. Bist du Gründer, übernimmt der dienstälteste Vize, sonst das dienstälteste Mitglied. Die Stufen der Holding bleiben den anderen erhalten.</li>
           </ul>
           <p className="cloud-small">

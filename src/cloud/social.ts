@@ -1,4 +1,5 @@
 import type { CloudSummary, SharedSummary } from './backend';
+import type { Showcase } from './showcase';
 import type { HoldingCategory, HoldingLevels, HoldingResource } from '../config/holding';
 
 /** A player as friends see them. */
@@ -28,7 +29,26 @@ export interface SocialData {
   friends: SocialFriend[];
   incoming: SocialRequest[];
   outgoing: SocialRequest[];
+  /** 0.18.0 (missing while the server still runs 0.17): gifts waiting to be picked up. */
+  gifts?: { from: string; at: string }[];
+  /** Gifts received today, picked up or not (at most GIFT.dailyReceive). */
+  received_today?: number;
+  /** Friends (user ids) the player gave a gift today. */
+  sent_today?: string[];
+  /** Friends (user ids) the player gave a thumbs up today. */
+  liked_today?: string[];
+  /** Who gave the player a thumbs up today. */
+  likes_today?: { username: string; at: string }[];
 }
+
+/** A friend's Schaufenster (0.18.0); showcase is unchecked server data, see parseShowcase. */
+export type VisitResult =
+  | { ok: true; username: string; summary: Partial<CloudSummary>; showcase: unknown; seen: string; liked: boolean; gifted: boolean; likes_today: number }
+  | { ok: false; error: 'not_friend' };
+
+export type FriendActionResult = { ok: true } | { ok: false; error: 'not_friend' | 'already' | 'full' };
+
+export type ClaimGiftsResult = { ok: true; count: number; from: string[] };
 
 export type ClaimResult =
   | { ok: true; username: string; provider: string; locked: boolean }
@@ -148,7 +168,11 @@ export interface SocialBackend {
   transfer(userId: string): Promise<HoldingResult>;
   disband(): Promise<HoldingResult>;
   contribute(category: HoldingCategory, resource: HoldingResource, amount: number): Promise<ContributeResult>;
-  social(summary: SharedSummary | null): Promise<SocialData>;
+  social(summary: SharedSummary | null, showcase?: Showcase | null): Promise<SocialData>;
+  visit(userId: string): Promise<VisitResult>;
+  like(userId: string): Promise<FriendActionResult>;
+  sendGift(userId: string): Promise<FriendActionResult>;
+  claimGifts(): Promise<ClaimGiftsResult>;
   claimName(name: string | null): Promise<ClaimResult>;
   request(username: string): Promise<RequestResult>;
   answer(id: number, accept: boolean): Promise<boolean>;

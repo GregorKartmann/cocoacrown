@@ -92,7 +92,8 @@ export interface ShipState {
   rush: number;
 }
 
-export type BoostKind = 'rush' | 'express';
+/** rush and express come from the golden bean, gift from friends (0.18.0). */
+export type BoostKind = 'rush' | 'express' | 'gift';
 
 export interface Boost {
   kind: BoostKind;
@@ -350,7 +351,7 @@ export interface GameState {
   /** Achievements whose reward was claimed. */
   goals: { claimed: string[] };
   /** Rewards waiting to be used: free manager hires and redeemable golden beans. */
-  rewards: { freeHires: number; goldenBeans: number };
+  rewards: { freeHires: number; goldenBeans: number; /** Gift boosts from friends waiting to be started (0.18.0). */ giftBoosts: number };
   daily: DailyState;
   winter: WinterState;
   contracts: ContractsState;

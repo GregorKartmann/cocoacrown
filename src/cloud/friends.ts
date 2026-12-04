@@ -1,7 +1,9 @@
 import type { Decimal } from '../core/num';
 import { HOLDING_CATEGORY, HOLDING_RESOURCE, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
 import { sharedSummary, type CloudSummary } from './backend';
-import { claimError, contributeError, holdingError, requestMessage, type HoldingData, type HoldingResult, type SocialBackend, type SocialData } from './social';
+import { claimError, contributeError, holdingError, requestMessage, type FriendActionResult, type HoldingData, type HoldingResult, type SocialBackend, type SocialData, type VisitResult } from './social';
+import type { Showcase } from './showcase';
+import { GIFT } from '../config/friends';
 
 /** What the holding needs from the running game (GameStore in the app, a stub in tests). */
 export interface HoldingGame {
@@ -13,6 +15,12 @@ export interface HoldingGame {
   pay(res: HoldingResource, amount: number, managerId?: string): void;
   /** Keeps the holding levels in the save (bonuses) and announces new levels. */
   setLevels(levels: HoldingLevels, name: string | null): void;
+  /** 0.18.0: what friends see when they visit. */
+  showcase?(): Showcase;
+  /** 0.18.0: picked-up gifts go into the boost stock. */
+  addGiftBoosts?(n: number): void;
+  /** Short message at the bottom of the screen. */
+  toast?(text: string, tone: 'good' | 'warn' | 'info' | 'gold'): void;
 }
 import type { CloudSync } from './sync';
 
@@ -76,9 +84,9 @@ export class Friends {
     return !!this.cloud.user;
   }
 
-  /** Open friend requests and holding invitations (for the dot on the menu button). */
+  /** Open friend requests, holding invitations and waiting gifts (for the dot on the menu button). */
   get incoming(): number {
-    return (this.data?.incoming.length ?? 0) + (this.holding?.invites.length ?? 0);
+    return (this.data?.incoming.length ?? 0) + (this.holding?.invites.length ?? 0) + (this.data?.gifts?.length ?? 0);
   }
 
   /** Server functions, for the holding actions. */
@@ -99,10 +107,11 @@ export class Friends {
     this.changed();
     try {
       const api = await this.api();
-      let data = await api.social(sharedSummary(this.summary()));
+      const showcase = this.game?.showcase?.() ?? null;
+      let data = await api.social(sharedSummary(this.summary()), showcase);
       if (!data.me && data.provider === 'discord' && data.discord) {
         const r = await api.claimName(null);
-        if (r.ok) data = await api.social(sharedSummary(this.summary()));
+        if (r.ok) data = await api.social(sharedSummary(this.summary()), showcase);
       }
       this.data = data;
       this.holding = data.me ? await api.holding() : null;
@@ -168,6 +177,79 @@ export class Friends {
 
   deleteProfile(): Promise<void> {
     return this.act((api) => api.deleteProfile());
+  }
+
+  private say(text: string, good: boolean): void {
+    if (this.game?.toast) this.game.toast(text, good ? 'good' : 'warn');
+    else {
+      this.notice = { text, good };
+      this.changed();
+    }
+  }
+
+  /** A friend's Schaufenster (0.18.0). Visits are not recorded. */
+  async visit(userId: string): Promise<VisitResult | { ok: false; error: 'failed'; message: string }> {
+    try {
+      return await (await this.api()).visit(userId);
+    } catch (e) {
+      return { ok: false, error: 'failed', message: e instanceof Error ? e.message : 'Besuch fehlgeschlagen.' };
+    }
+  }
+
+  /** One thumbs up per friend and day. */
+  async like(userId: string, name: string): Promise<boolean> {
+    return this.friendAction(name, (api) => api.like(userId), {
+      ok: `Daumen hoch für ${name}.`,
+      already: `Du hast ${name} heute schon einen Daumen dagelassen.`,
+      full: '',
+    });
+  }
+
+  /** One gift (a boost) per friend and day; a player receives at most GIFT.dailyReceive a day. */
+  async sendGift(userId: string, name: string): Promise<boolean> {
+    return this.friendAction(name, (api) => api.sendGift(userId), {
+      ok: `Geschenk an ${name} geschickt.`,
+      already: `Du hast ${name} heute schon etwas geschenkt.`,
+      full: `${name} hat heute schon ${GIFT.dailyReceive} Geschenke bekommen. Morgen wieder.`,
+    });
+  }
+
+  private async friendAction(
+    name: string,
+    task: (api: SocialBackend) => Promise<FriendActionResult>,
+    text: { ok: string; already: string; full: string },
+  ): Promise<boolean> {
+    let ok = false;
+    try {
+      const r = await task(await this.api());
+      ok = r.ok;
+      if (r.ok) this.say(text.ok, true);
+      else this.say(r.error === 'not_friend' ? `Du bist nicht mehr mit ${name} befreundet.` : text[r.error], false);
+    } catch (e) {
+      this.say(e instanceof Error ? e.message : 'Fehlgeschlagen.', false);
+    }
+    await this.refresh();
+    return ok;
+  }
+
+  /**
+   * Picks up all waiting gifts: the server marks them, then they go into the
+   * game's boost stock.
+   */
+  async claimGifts(): Promise<number> {
+    let n = 0;
+    try {
+      const r = await (await this.api()).claimGifts();
+      n = r.count;
+      if (n > 0) {
+        this.game?.addGiftBoosts?.(n);
+        this.say(`${n === 1 ? 'Ein Geschenk-Boost' : `${n} Geschenk-Boosts`} von ${r.from.join(', ')} im Vorrat.`, true);
+      }
+    } catch (e) {
+      this.say(e instanceof Error ? e.message : 'Abholen fehlgeschlagen.', false);
+    }
+    await this.refresh();
+    return n;
   }
 
   /**

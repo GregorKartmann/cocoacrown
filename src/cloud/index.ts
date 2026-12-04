@@ -4,6 +4,7 @@ import type { GameStore } from '../game/GameStore';
 import { APP_VERSION } from '../ui/devStatus';
 import type { CloudBackend, CloudSummary } from './backend';
 import { CloudSync, hasAuthParams } from './sync';
+import { showcaseOf } from './showcase';
 import { Friends } from './friends';
 
 let instance: CloudSync | null = null;
@@ -98,6 +99,9 @@ export function startCloud(store: GameStore): CloudSync {
     sharePrice: () => store.sharePrice(),
     pay: (res, amount, managerId) => store.holdingPay(res, amount, managerId),
     setLevels: (levels, name) => store.setHoldingLevels(levels, name),
+    showcase: () => showcaseOf(store.state),
+    addGiftBoosts: (n) => store.addGiftBoosts(n),
+    toast: (text, tone) => store.emit({ type: 'toast', text, tone }),
   });
   void instance.start();
   setInterval(() => {

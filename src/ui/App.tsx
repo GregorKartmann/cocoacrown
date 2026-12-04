@@ -31,6 +31,8 @@ import { TREASURY_BY_ID } from '../config/treasury';
 import { DOORS, SHOP, WINTER_FLOORS } from '../config/winter';
 import { formatNumber } from '../core/format';
 import { setEventDate } from '../game/clock';
+import { PATCH_NOTES, type PatchNote } from '../config/patchnotes';
+import { PatchNotesDialog, markNotesSeen, pendingNotes } from './components/PatchNotes';
 
 type SheetState =
   | { kind: 'station'; id: StationId }
@@ -63,6 +65,11 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
   const [sold, setSold] = useState<number | null>(null);
   const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null);
   const [winterPos, setWinterPos] = useState<{ top: number; right: number } | null>(null);
+  // what's new: once after an update, or from the settings (history)
+  const [notes, setNotes] = useState<{ list: PatchNote[]; history: boolean } | null>(() => {
+    const list = pendingNotes(store);
+    return list.length ? { list, history: false } : null;
+  });
   const toastId = useRef(0);
 
   const toast = useCallback((text: string, tone?: string) => {
@@ -480,6 +487,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         {sheet?.kind === 'settings' && (
           <SettingsSheet
             onClose={close}
+            onWhatsNew={() => setNotes({ list: PATCH_NOTES, history: true })}
             installPrompt={!!installEvt}
             onInstall={() => {
               void installEvt?.prompt();
@@ -510,6 +518,16 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
           }}
         />
         <CloudConflictDialog />
+        {notes && (
+          <PatchNotesDialog
+            notes={notes.list}
+            history={notes.history}
+            onClose={() => {
+              if (!notes.history) markNotesSeen();
+              setNotes(null);
+            }}
+          />
+        )}
         {store.blockedByOtherTab && (
           <div className="dialog-wrap">
             <div className="dialog panel">

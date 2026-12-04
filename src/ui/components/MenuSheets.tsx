@@ -112,7 +112,7 @@ export function StatsSheet({ onClose, onPrestige }: { onClose: () => void; onPre
   );
 }
 
-export function SettingsSheet({ onClose, installPrompt, onInstall }: { onClose: () => void; installPrompt: boolean; onInstall: () => void }) {
+export function SettingsSheet({ onClose, onWhatsNew, installPrompt, onInstall }: { onClose: () => void; onWhatsNew: () => void; installPrompt: boolean; onInstall: () => void }) {
   useGameVersion();
   const store = useStore();
   const s = store.state.settings;
@@ -234,6 +234,11 @@ export function SettingsSheet({ onClose, installPrompt, onInstall }: { onClose: 
           Auf dem iPhone: In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen. Danach startet Cocoa Crown wie eine App und funktioniert offline.
         </div>
       )}
+
+      <div className="section-title">Updates</div>
+      <button className="btn small block" onClick={onWhatsNew} data-testid="whats-new">
+        Was ist neu?
+      </button>
 
       <div className="section-title">Rechtliches</div>
       <LegalLinks />

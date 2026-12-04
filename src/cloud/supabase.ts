@@ -1,6 +1,6 @@
 import { AUTH_STORAGE_KEY, CLOUD, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
-import type { ClaimResult, ContributeResult, HoldingData, HoldingResult, RequestResult, SocialBackend, SocialData } from './social';
+import type { ClaimGiftsResult, ClaimResult, ContributeResult, FriendActionResult, HoldingData, HoldingResult, RequestResult, SocialBackend, SocialData, VisitResult } from './social';
 
 interface Row {
   data: string;
@@ -38,7 +38,17 @@ export async function supabaseBackend(): Promise<CloudBackend> {
     return data as T;
   };
   const social: SocialBackend = {
-    social: (summary) => call<SocialData>('cc_social', { p_summary: summary }, 'Freunde laden'),
+    async social(summary, showcase) {
+      const { data, error } = await sb.rpc('cc_social', { p_summary: summary, p_showcase: showcase ?? null });
+      // server still on 0.17 (supabase/006 not run yet): the friends list works without the Schaufenster
+      if (error?.code === NO_FUNCTION) return call<SocialData>('cc_social', { p_summary: summary }, 'Freunde laden');
+      fail('Freunde laden', error);
+      return data as SocialData;
+    },
+    visit: (userId) => call<VisitResult>('cc_friend_visit', { p_user: userId }, 'Besuchen'),
+    like: (userId) => call<FriendActionResult>('cc_friend_like', { p_user: userId }, 'Daumen hoch'),
+    sendGift: (userId) => call<FriendActionResult>('cc_gift_send', { p_user: userId }, 'Geschenk senden'),
+    claimGifts: () => call<ClaimGiftsResult>('cc_gift_claim', {}, 'Geschenke abholen'),
     claimName: (name) => call<ClaimResult>('cc_claim_name', { p_name: name }, 'Spielername festlegen'),
     request: (username) => call<RequestResult>('cc_friend_request', { p_username: username }, 'Anfrage senden'),
     answer: async (id, accept) => (await call<{ ok: boolean }>('cc_friend_answer', { p_id: id, p_accept: accept }, 'Anfrage beantworten')).ok,

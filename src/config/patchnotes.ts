@@ -1,0 +1,119 @@
+/**
+ * Patch notes (since 0.18.0): shown once after an update, newest first.
+ * Every release adds an entry here; tests/patchnotes.test.ts fails if the
+ * newest entry is not the version in APP_VERSION.
+ */
+export interface PatchNote {
+  version: string;
+  /** Release day, YYYY-MM-DD. */
+  date: string;
+  title: string;
+  items: { title: string; text: string; /** Painted art key. */ icon?: string }[];
+}
+
+export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: '0.18.0',
+    date: '2026-12-05',
+    title: 'Freunde besuchen und beschenken',
+    items: [
+      {
+        title: 'Fabrik besuchen',
+        text: 'Unter Holding → Freunde gibt es bei jedem Freund „Besuchen“. Du siehst seine Stadt und jede Etage mit Level und Manager.',
+        icon: 'oberflaeche/werk',
+      },
+      {
+        title: 'Daumen hoch',
+        text: 'Lass beim Besuch einmal am Tag einen Daumen da. Oben in deiner Freundesliste steht, wer heute bei dir war.',
+        icon: 'oberflaeche/bestaetigen',
+      },
+      {
+        title: 'Geschenke',
+        text: 'Schenke jedem Freund einmal am Tag einen Boost. Abgeholte Geschenke kommen in deinen Vorrat; jeder bringt 15 Minuten doppeltes Tempo für Etagen, Aufzug und Lieferwagen.',
+        icon: 'oberflaeche/belohnung',
+      },
+      {
+        title: 'Was ist neu?',
+        text: 'Nach jedem Update erklärt dir diese Mitteilung die Neuerungen. In den Einstellungen findest du sie jederzeit wieder.',
+        icon: 'oberflaeche/auftraege',
+      },
+    ],
+  },
+  {
+    version: '0.17.0',
+    date: '2026-12-04',
+    title: 'Datenschutz',
+    items: [
+      {
+        title: 'Datenschutzerklärung und Impressum',
+        text: 'Beides findest du in den Einstellungen unter „Rechtliches“ und neben jedem Anmelde-Knopf.',
+        icon: 'oberflaeche/einstellungen',
+      },
+      {
+        title: 'Deine Daten, deine Entscheidung',
+        text: 'Angemeldet kannst du unter „Konto & Cloud-Spielstand“ alle gespeicherten Daten herunterladen oder dein Konto mit allen Daten selbst löschen.',
+        icon: 'oberflaeche/gesperrt',
+      },
+    ],
+  },
+  {
+    version: '0.16.3',
+    date: '2026-12-01',
+    title: 'Autoklicker neu ausbalanciert',
+    items: [
+      {
+        title: 'Autoklicker',
+        text: 'Die Stufen auf dem Wintermarkt kosten jetzt 100.000 bis 1,5 Mrd. Zimtsterne, damit er über den ganzen Advent spannend bleibt.',
+        icon: 'oberflaeche/boost',
+      },
+    ],
+  },
+  {
+    version: '0.16.1',
+    date: '2026-11-30',
+    title: 'Autoklicker im Advent',
+    items: [
+      {
+        title: 'Autoklicker',
+        text: 'Auf dem Wintermarkt gibt es einen Autoklicker für die Lebkuchen-Manufaktur in fünf Stufen. Er tippt bis zu fünfmal pro Sekunde auf jede Etage.',
+        icon: 'oberflaeche/boost',
+      },
+    ],
+  },
+  {
+    version: '0.16.0',
+    date: '2026-11-29',
+    title: 'Holding-Stufen',
+    items: [
+      {
+        title: 'Gemeinsam ausbauen',
+        text: 'Baut eure Holding in vier Kategorien mit je zehn Stufen aus. Jede erreichte Stufe gibt allen Mitgliedern einen Bonus.',
+        icon: 'holding/wappen',
+      },
+    ],
+  },
+];
+
+/** -1, 0 or 1 for two versions like "0.18.0". */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/** How many versions the pop-up shows at most after a long break. */
+export const PATCH_NOTES_MAX = 3;
+
+/**
+ * Notes to show after starting `current`. `seen` is the last version whose
+ * notes the device showed (null: none yet). Without a mark, a new player sees
+ * nothing; someone who played before patch notes existed sees this version.
+ */
+export function notesToShow(seen: string | null, current: string, newPlayer: boolean): PatchNote[] {
+  if (seen === null) return newPlayer ? [] : PATCH_NOTES.filter((n) => n.version === current);
+  return PATCH_NOTES.filter((n) => compareVersions(n.version, seen) > 0 && compareVersions(n.version, current) <= 0).slice(0, PATCH_NOTES_MAX);
+}

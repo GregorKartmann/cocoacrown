@@ -4,98 +4,15 @@
  * tables the functions touch: identities and sessions hang on auth.users
  * with "on delete cascade", audit log entries are not linked to the user.
  */
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import SAVES_SQL from '../supabase/001_saves.sql?raw';
-import FRIENDS_SQL from '../supabase/002_freunde.sql?raw';
-import HOLDING_SQL from '../supabase/003_holding.sql?raw';
-import STAGES_SQL from '../supabase/004_holding_stufen.sql?raw';
-import KONTO_SQL from '../supabase/005_konto.sql?raw';
-
-const AUTH_STUB = `
-create role anon nologin;
-create role authenticated nologin;
-create schema auth;
-create table auth.users (
-  id uuid primary key,
-  email text,
-  created_at timestamptz not null default now(),
-  last_sign_in_at timestamptz,
-  raw_app_meta_data jsonb not null default '{}'::jsonb,
-  raw_user_meta_data jsonb not null default '{}'::jsonb
-);
-create table auth.identities (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade,
-  provider text not null,
-  identity_data jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  last_sign_in_at timestamptz
-);
-create table auth.sessions (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users (id) on delete cascade,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  refreshed_at timestamp,
-  user_agent text,
-  ip inet,
-  refresh_token_hmac_key text
-);
-create table auth.audit_log_entries (
-  id uuid primary key default gen_random_uuid(),
-  payload json,
-  ip_address varchar(64) not null default '',
-  created_at timestamptz default now()
-);
-create table auth.flow_state (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid,
-  provider_access_token text
-);
-create function auth.uid() returns uuid language sql stable as $$
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$$;
-grant usage on schema auth to anon, authenticated;
-grant execute on function auth.uid() to anon, authenticated;
-grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on functions to anon, authenticated;
-alter default privileges in schema public grant all on sequences to anon, authenticated;
-`;
-
-const U = {
-  gregor: '00000000-0000-0000-0000-00000000000a',
-  anna: '00000000-0000-0000-0000-00000000000b',
-  ben: '00000000-0000-0000-0000-00000000000c',
-};
+import { U, as, count, freshDb, rpc, runMigrations } from './sqlHelpers';
 
 let db: PGlite;
 
-async function as<T = Record<string, unknown>>(user: string | null, query: string, params: unknown[] = []): Promise<T[]> {
-  await db.exec('reset role');
-  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [user ?? '']);
-  await db.exec(user ? 'set role authenticated' : 'set role anon');
-  try {
-    return (await db.query<T>(query, params)).rows;
-  } finally {
-    await db.exec('reset role');
-  }
-}
-
-async function rpc(user: string, fn: string, args = '', params: unknown[] = []): Promise<Record<string, unknown>> {
-  const rows = await as<{ r: Record<string, unknown> }>(user, `select public.${fn}(${args}) as r`, params);
-  return rows[0].r;
-}
-
-async function count(sql: string): Promise<number> {
-  return Number((await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`)).rows[0].n);
-}
-
 /** Gregor founded "Kakao & Co" with Anna as deputy; both are friends, Ben is invited and has a pending request to Gregor. */
 beforeEach(async () => {
-  db = new PGlite();
-  await db.exec(AUTH_STUB);
+  db = await freshDb();
   await db.exec(`
     insert into auth.users (id, email, last_sign_in_at, raw_app_meta_data, raw_user_meta_data) values
       ('${U.gregor}', 'gregor@example.com', now(), '{"provider":"discord","providers":["discord"]}', '{"full_name":"gregor_k","avatar_url":"https://cdn.example/a.png"}'),
@@ -113,11 +30,7 @@ beforeEach(async () => {
       ('{"actor_id":"${U.anna}","action":"login"}', '198.51.100.2');
     insert into auth.flow_state (user_id, provider_access_token) values ('${U.gregor}', 'tok'), ('${U.anna}', 'tok2');
   `);
-  await db.exec(SAVES_SQL);
-  await db.exec(FRIENDS_SQL);
-  await db.exec(HOLDING_SQL);
-  await db.exec(STAGES_SQL);
-  await db.exec(KONTO_SQL);
+  await runMigrations();
 
   await rpc(U.gregor, 'cc_claim_name');
   await rpc(U.anna, 'cc_claim_name', '$1', ['anna.b']);

@@ -2,7 +2,7 @@ import { BALANCE, type FloorDef, type Milestone, type LogisticsMilestone } from 
 import { D, Decimal, dmax } from '../core/num';
 import { cityFactor, fleetFactor, starFactor, starValue } from '../config/filialen';
 import { R } from './research';
-import type { GameState, Manager, ManagerBonus, StationId } from './types';
+import type { BoostKind, GameState, Manager, ManagerBonus, StationId } from './types';
 
 /* ------------------------------------------------------------------------- */
 /* Milestones                                                                 */
@@ -84,7 +84,7 @@ export function managerFactor(m: Manager | null, bonus: ManagerBonus, permanentO
   return f;
 }
 
-export function boostFactor(s: GameState, kind: 'rush' | 'express'): number {
+export function boostFactor(s: GameState, kind: BoostKind): number {
   let f = 1;
   for (const b of s.boosts) if (b.kind === kind && b.remaining > 0) f *= b.factor;
   return f;
@@ -123,7 +123,7 @@ export function floorStatsAt(s: GameState, i: number, level: number, permanentOn
   const def = BALANCE.floors[i];
   const ms = floorMilestoneFactors(level);
   const m = managerOf(s, floorId(i));
-  const speed = ms.speed * managerFactor(m, 'speed', permanentOnly) * R.floorSpeed(s) * (permanentOnly ? 1 : boostFactor(s, 'rush'));
+  const speed = ms.speed * managerFactor(m, 'speed', permanentOnly) * R.floorSpeed(s) * (permanentOnly ? 1 : boostFactor(s, 'rush') * boostFactor(s, 'gift'));
   let yieldF = ms.yield * managerFactor(m, 'yield', permanentOnly) * R.floorYield(s);
   let cycle = def.baseCycle / speed;
   if (cycle < BALANCE.floor.minCycle) {
@@ -182,7 +182,7 @@ export function liftStatsAt(s: GameState, level: number): LiftStats {
   const cfg = BALANCE.lift;
   const ms = logisticsMilestoneFactors(level, cfg.milestones);
   const m = managerOf(s, 'lift');
-  const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express');
+  const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express') * boostFactor(s, 'gift');
   const oh = oberhausFactor(s);
   const extra = oh * fleetFactor(s) * R.coldChain(s);
   const capacity = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity')).mul(extra);
@@ -230,7 +230,7 @@ export function shipStatsAt(s: GameState, level: number): ShipStats {
   const cfg = BALANCE.shipping;
   const ms = logisticsMilestoneFactors(level, cfg.milestones);
   const m = managerOf(s, 'ship');
-  const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express');
+  const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express') * boostFactor(s, 'gift');
   const vans = Math.min(cfg.maxVans, ms.vehicles);
   const capacity = D(cfg.baseCapacity)
     .mul(level)

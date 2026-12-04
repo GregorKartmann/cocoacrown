@@ -1,6 +1,7 @@
 import { checkContractsOpen, contractsOnBrandSale } from './contracts';
 import { applyRunStart, startFloorLevel } from './treasury';
 import { BALANCE } from '../config/balance';
+import { GIFT } from '../config/friends';
 import { CATEGORY_BONUSES, FIRST_NAMES, LAST_NAMES } from '../config/content';
 import { QUESTS } from '../config/quests';
 import { D, Decimal, dmax } from '../core/num';
@@ -303,7 +304,7 @@ export function sellBrand(s: GameState): number {
   s.lift = freshLift();
   s.ship = freshShip();
   for (const m of s.managers) if (m.assignedTo) setStationManager(s, m.assignedTo, m.id);
-  s.boosts = [];
+  s.boosts = keptBoosts(s);
   s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
   applyRunStart(s);
   syncStars(s);
@@ -418,8 +419,13 @@ function freshCity(s: GameState): void {
   applyRunStart(s);
 }
 
+/** A friend's gift keeps running through a brand sale and a change of city; the golden bean's boosts end. */
+function keptBoosts(s: GameState): GameState['boosts'] {
+  return s.boosts.filter((b) => b.kind === 'gift');
+}
+
 function afterCityChange(s: GameState): void {
-  s.boosts = [];
+  s.boosts = keptBoosts(s);
   s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
   updateRecords(s);
   checkMasterOpen(s);
@@ -513,6 +519,29 @@ function goldenReward(s: GameState): GoldenReward {
     existing.total = Math.max(existing.total, cfg.duration);
   } else s.boosts.push({ kind, factor: cfg.factor, remaining: cfg.duration, total: cfg.duration });
   return { kind, factor: cfg.factor, duration: cfg.duration };
+}
+
+/** Puts gift boosts from friends into the stock (0.18.0). */
+export function addGiftBoosts(s: GameState, n: number): void {
+  if (Number.isInteger(n) && n > 0) s.rewards.giftBoosts += n;
+}
+
+/**
+ * Starts one gift boost from the stock: GIFT.factor × speed for floors, lift
+ * and vans. Starting another while one runs adds its time.
+ */
+export function startGiftBoost(s: GameState): boolean {
+  if (s.rewards.giftBoosts < 1) return false;
+  s.rewards.giftBoosts -= 1;
+  const running = s.boosts.find((b) => b.kind === 'gift' && b.remaining > 0);
+  if (running) {
+    running.remaining += GIFT.duration;
+    running.total = running.remaining;
+  } else {
+    s.boosts = s.boosts.filter((b) => b.kind !== 'gift');
+    s.boosts.push({ kind: 'gift', factor: GIFT.factor, remaining: GIFT.duration, total: GIFT.duration });
+  }
+  return true;
 }
 
 /* ------------------------------------------------------------------------- */

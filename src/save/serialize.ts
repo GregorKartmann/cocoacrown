@@ -300,10 +300,10 @@ export function fromPlain(o: Obj): GameState {
     boosts: arr(o.boosts, 'boosts').map((br) => {
       const b = obj(br, 'boost');
       return {
-        kind: oneOf(b.kind, ['rush', 'express'] as const, 'boost.kind'),
+        kind: oneOf(b.kind, ['rush', 'express', 'gift'] as const, 'boost.kind'),
         factor: num(b.factor, 'boost.factor', 1, 100),
-        remaining: num(b.remaining, 'boost.remaining', 0, 3600),
-        total: num(b.total, 'boost.total', 0, 3600),
+        remaining: num(b.remaining, 'boost.remaining', 0, 86_400),
+        total: num(b.total, 'boost.total', 0, 86_400),
       };
     }),
     golden: {
@@ -349,6 +349,7 @@ export function fromPlain(o: Obj): GameState {
     rewards: {
       freeHires: int(rewardsRaw.freeHires ?? 0, 'rewards.freeHires', 0, 1e6),
       goldenBeans: int(rewardsRaw.goldenBeans ?? 0, 'rewards.goldenBeans', 0, 1e6),
+      giftBoosts: int(rewardsRaw.giftBoosts ?? 0, 'rewards.giftBoosts', 0, 1e6),
     },
     daily: {
       tz: typeof dailyRaw.tz === 'string' && dailyRaw.tz ? dailyRaw.tz : localTimeZone(),
