@@ -101,6 +101,7 @@ export function startCloud(store: GameStore): CloudSync {
     setLevels: (levels, name) => store.setHoldingLevels(levels, name),
     showcase: () => showcaseOf(store.state),
     addGiftBoosts: (n) => store.addGiftBoosts(n),
+    addRewards: (r) => store.addHoldingRewards(r),
     toast: (text, tone) => store.emit({ type: 'toast', text, tone }),
   });
   void instance.start();

@@ -586,6 +586,16 @@ export class GameStore {
     this.notify(true);
   }
 
+  /** Rewards of the holding's weekly goal (0.19.0) into the reward stock. */
+  addHoldingRewards(r: { giftBoosts: number; goldenBeans: number; freeHires: number }): void {
+    const ok = (n: number) => Number.isInteger(n) && n > 0;
+    if (ok(r.giftBoosts)) this.state.rewards.giftBoosts += r.giftBoosts;
+    if (ok(r.goldenBeans)) this.state.rewards.goldenBeans += r.goldenBeans;
+    if (ok(r.freeHires)) this.state.rewards.freeHires += r.freeHires;
+    this.persist(false);
+    this.notify(true);
+  }
+
   /** Starts one gift boost from the stock; another one while it runs adds its time. */
   startGiftBoost(): boolean {
     const ok = A.startGiftBoost(this.state);

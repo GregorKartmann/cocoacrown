@@ -1,6 +1,21 @@
 import { AUTH_STORAGE_KEY, CLOUD, type CloudProvider } from '../config/cloud';
 import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backend';
-import type { ClaimGiftsResult, ClaimResult, ContributeResult, FriendActionResult, HoldingData, HoldingResult, RequestResult, SocialBackend, SocialData, VisitResult } from './social';
+import type {
+  ClaimGiftsResult,
+  ClaimResult,
+  ContributeResult,
+  FriendActionResult,
+  HoldingData,
+  HoldingResult,
+  HoldingWeekResult,
+  RequestResult,
+  SayResult,
+  SocialBackend,
+  SocialData,
+  VisitResult,
+  WeekClaimResult,
+  WeekContributeResult,
+} from './social';
 
 interface Row {
   data: string;
@@ -49,6 +64,15 @@ export async function supabaseBackend(): Promise<CloudBackend> {
     like: (userId) => call<FriendActionResult>('cc_friend_like', { p_user: userId }, 'Daumen hoch'),
     sendGift: (userId) => call<FriendActionResult>('cc_gift_send', { p_user: userId }, 'Geschenk senden'),
     claimGifts: () => call<ClaimGiftsResult>('cc_gift_claim', {}, 'Geschenke abholen'),
+    async holdingWeek() {
+      const { data, error } = await sb.rpc('cc_holding_week');
+      if (error?.code === NO_FUNCTION) return null;
+      fail('Wochenziel laden', error);
+      return data as HoldingWeekResult;
+    },
+    weekContribute: (res, amount) => call<WeekContributeResult>('cc_week_contribute', { p_resource: res, p_amount: amount }, 'Zum Wochenziel beitragen'),
+    weekClaim: () => call<WeekClaimResult>('cc_week_claim', {}, 'Belohnung abholen'),
+    say: (code) => call<SayResult>('cc_holding_say', { p_code: code }, 'Nachricht senden'),
     claimName: (name) => call<ClaimResult>('cc_claim_name', { p_name: name }, 'Spielername festlegen'),
     request: (username) => call<RequestResult>('cc_friend_request', { p_username: username }, 'Anfrage senden'),
     answer: async (id, accept) => (await call<{ ok: boolean }>('cc_friend_answer', { p_id: id, p_accept: accept }, 'Anfrage beantworten')).ok,

@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.18.0 (Freunde besuchen und beschenken)';
+export const APP_VERSION = '0.19.0 (Holding-Woche und Pinnwand)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [
@@ -27,4 +27,5 @@ export const DEV_STATUS: { text: string; done: boolean }[] = [
   { text: '0.16.0: Holding-Stufen in vier Kategorien, Beiträge aus Geld, Managern, Rezeptpunkten, Bohnen und Kronen, Boni für alle', done: true },
   { text: '0.17.0: Datenschutzerklärung und Impressum, Konto selbst löschen, eigene Daten herunterladen', done: true },
   { text: '0.18.0: Fabrik von Freunden besuchen, Daumen hoch, täglich einen Boost schenken', done: true },
+  { text: '0.19.0: Holding-Woche mit Bronze, Silber, Gold und Belohnungen, Pinnwand mit Schnellnachrichten', done: true },
 ];

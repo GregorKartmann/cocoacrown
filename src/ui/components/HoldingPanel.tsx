@@ -4,6 +4,7 @@ import { holdingAction, type Friends } from '../../cloud/friends';
 import { HOLDING_MAX, ROLE_NAME, VIZE_MAX, type HoldingInfo, type HoldingMember } from '../../cloud/social';
 import { HoldingCrest, RoleBadge } from './friendsUi';
 import { HoldingGifts, HoldingStages } from './HoldingStages';
+import { HoldingWeek } from './HoldingWeek';
 
 function seen(iso: string | null): string {
   if (!iso) return '';
@@ -238,6 +239,7 @@ export function HoldingTab({ friends: f, onFriends }: { friends: Friends; onFrie
           />
         </div>
       )}
+      <HoldingWeek f={f} h={h} />
       <HoldingStages f={f} h={h} />
       {invites.length > 0 && (
         <>

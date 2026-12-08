@@ -13,6 +13,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.19.0',
+    date: '2026-12-08',
+    title: 'Holding-Woche',
+    items: [
+      {
+        title: 'Wochenziel mit Medaillen',
+        text: 'Jede Woche sammelt eure Holding gemeinsam eine Ressource: diese Woche Rezeptpunkte, danach Anteile, Kronen und Manager-Punkte. Für Bronze, Silber und Gold bekommt jedes Mitglied eine Belohnung.',
+        icon: 'abzeichen/medaille_gold',
+      },
+      {
+        title: 'Belohnungen',
+        text: 'Bronze bringt einen Geschenk-Boost, Silber dazu eine Goldene Bohne, Gold zusätzlich einen kostenlosen Manager. Abholen kannst du sie bis Ende der folgenden Woche.',
+        icon: 'oberflaeche/belohnung',
+      },
+      {
+        title: 'Pinnwand',
+        text: 'Grüßt euch in der Holding mit kurzen Nachrichten wie „Gut gemacht!“ oder „Ich spende heute Anteile.“',
+        icon: 'holding/wappen',
+      },
+    ],
+  },
+  {
     version: '0.18.0',
     date: '2026-12-05',
     title: 'Freunde besuchen und beschenken',

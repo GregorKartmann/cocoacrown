@@ -19,13 +19,13 @@ import { Portrait } from '../icons';
 
 const RARITY = ['Gewöhnlich', 'Selten', 'Episch', 'Legendär'];
 
-function ResIcon({ res, size = 20 }: { res: HoldingResource; size?: number }) {
+export function ResIcon({ res, size = 20 }: { res: HoldingResource; size?: number }) {
   return <img className="icon-img" src={artUrl(HOLDING_RESOURCE[res].icon)} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
 }
 
 const fmt = (n: number) => n.toLocaleString('de-DE');
 
-function ago(iso: string): string {
+export function ago(iso: string): string {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
   if (s < 90) return 'gerade eben';
   if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
@@ -33,8 +33,8 @@ function ago(iso: string): string {
   return `vor ${Math.round(s / 86400)} Tagen`;
 }
 
-/** Quick amounts for one resource of the running stage. */
-function GiveRow({ f, cat, res, missing, todayLeft }: { f: Friends; cat: HoldingCategory; res: HoldingResource; missing: number; todayLeft: number }) {
+/** Quick amounts for one resource of the running stage or the weekly goal (`id`: "<category>-<resource>" for test ids). */
+export function GiveRow({ id, res, missing, todayLeft, onGive }: { id: string; res: HoldingResource; missing: number; todayLeft: number; onGive: (n: number) => Promise<unknown> }) {
   useGameVersion();
   const store = useStore();
   const [busy, setBusy] = useState(false);
@@ -43,12 +43,12 @@ function GiveRow({ f, cat, res, missing, todayLeft }: { f: Friends; cat: Holding
   const steps = { anteile: [10, 60], rezeptpunkte: [10, 100], bohnen: [1], kronen: [10, 50], manager: [] }[res];
   const give = async (n: number) => {
     setBusy(true);
-    await f.contribute(cat, res, n);
+    await onGive(n);
     setBusy(false);
   };
   const price = res === 'anteile' ? store.sharePrice() : null;
   return (
-    <div className="give-row" data-testid={`give-${cat}-${res}`}>
+    <div className="give-row" data-testid={`give-${id}`}>
       <div className="give-head">
         <ResIcon res={res} size={24} />
         <span>
@@ -67,7 +67,7 @@ function GiveRow({ f, cat, res, missing, todayLeft }: { f: Friends; cat: Holding
               {fmt(n)}
             </button>
           ))}
-        <button className="btn gold small" disabled={busy || max < 1} onClick={() => void give(max)} data-testid={`give-max-${cat}-${res}`}>
+        <button className="btn gold small" disabled={busy || max < 1} onClick={() => void give(max)} data-testid={`give-max-${id}`}>
           {max < 1 ? (todayLeft < 1 ? 'Tageslimit erreicht' : 'Nichts übrig') : `${fmt(max)} geben${price ? ` (${formatMoney(price.mul(max), store.state.settings.notation)})` : ''}`}
         </button>
       </div>
@@ -76,15 +76,15 @@ function GiveRow({ f, cat, res, missing, todayLeft }: { f: Friends; cat: Holding
   );
 }
 
-/** Pick a manager to hand over; rarer ones count more. */
-function GiveManager({ f, cat, todayLeft }: { f: Friends; cat: HoldingCategory; todayLeft: number }) {
+/** Pick a manager to hand over; rarer ones count more (`id`: category or "woche" for test ids). */
+export function GiveManager({ id, todayLeft, onGive }: { id: string; todayLeft: number; onGive: (points: number, managerId: string) => Promise<unknown> }) {
   useGameVersion();
   const store = useStore();
   const [armed, setArmed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const list = [...store.state.managers].sort((a, b) => Number(!!a.assignedTo) - Number(!!b.assignedTo) || a.rarity - b.rarity);
   return (
-    <div className="give-row" data-testid={`give-${cat}-manager`}>
+    <div className="give-row" data-testid={`give-${id}-manager`}>
       <div className="give-head">
         <ResIcon res="manager" size={24} />
         <span>
@@ -115,7 +115,7 @@ function GiveManager({ f, cat, todayLeft }: { f: Friends; cat: HoldingCategory; 
                   if (armed !== m.id) return setArmed(m.id);
                   setArmed(null);
                   setBusy(true);
-                  await f.contribute(cat, 'manager', pts, m.id);
+                  await onGive(pts, m.id);
                   setBusy(false);
                 }}
                 data-testid={`give-manager-${m.id}`}
@@ -185,9 +185,9 @@ function CategoryCard({ f, h, cat, open, onToggle }: { f: Friends; h: HoldingInf
                 .map(([res, need]) => {
                   const left = Math.max(0, HOLDING_RESOURCE[res].perDay - (today[res] ?? 0));
                   return res === 'manager' ? (
-                    <GiveManager key={res} f={f} cat={cat} todayLeft={left} />
+                    <GiveManager key={res} id={cat} todayLeft={left} onGive={(pts, mid) => f.contribute(cat, 'manager', pts, mid)} />
                   ) : (
-                    <GiveRow key={res} f={f} cat={cat} res={res} missing={need - (prog[res] ?? 0)} todayLeft={left} />
+                    <GiveRow key={res} id={`${cat}-${res}`} res={res} missing={need - (prog[res] ?? 0)} todayLeft={left} onGive={(n) => f.contribute(cat, res, n)} />
                   );
                 })}
             </div>
@@ -254,7 +254,7 @@ export function HoldingGifts({ h }: { h: HoldingInfo }) {
               <div className="log-row" key={i}>
                 <ResIcon res={l.resource} size={16} />
                 <span>
-                  <b>{l.username}</b> · {fmt(l.amount)} {l.resource === 'manager' ? 'Manager-Punkte' : HOLDING_RESOURCE[l.resource].name} für {HOLDING_CATEGORY[l.category].name}
+                  <b>{l.username}</b> · {fmt(l.amount)} {l.resource === 'manager' ? 'Manager-Punkte' : HOLDING_RESOURCE[l.resource].name} {l.category === 'woche' ? 'fürs Wochenziel' : `für ${HOLDING_CATEGORY[l.category]?.name ?? l.category}`}
                 </span>
                 <small>{ago(l.at)}</small>
               </div>

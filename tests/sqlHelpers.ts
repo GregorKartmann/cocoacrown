@@ -11,8 +11,9 @@ import HOLDING_SQL from '../supabase/003_holding.sql?raw';
 import STAGES_SQL from '../supabase/004_holding_stufen.sql?raw';
 import KONTO_SQL from '../supabase/005_konto.sql?raw';
 import BESUCH_SQL from '../supabase/006_freunde_besuch.sql?raw';
+import WOCHE_SQL from '../supabase/007_holding_woche.sql?raw';
 
-export const MIGRATIONS = [SAVES_SQL, FRIENDS_SQL, HOLDING_SQL, STAGES_SQL, KONTO_SQL, BESUCH_SQL];
+export const MIGRATIONS = [SAVES_SQL, FRIENDS_SQL, HOLDING_SQL, STAGES_SQL, KONTO_SQL, BESUCH_SQL, WOCHE_SQL];
 
 export const AUTH_STUB = `
 create role anon nologin;

@@ -150,7 +150,7 @@ function AccountTools({ cloud }: { cloud: CloudSync }) {
             <li>dein Konto mit Name, E-Mail-Adresse und Anmeldedaten von {cloud.providerName || 'Google bzw. Discord'}</li>
             <li>dein Spielername und dein Cloud-Spielstand</li>
             <li>deine Freundschaften und Anfragen, Geschenke und Daumen</li>
-            <li>deine Holding-Mitgliedschaft, Einladungen und Beiträge. Bist du Gründer, übernimmt der dienstälteste Vize, sonst das dienstälteste Mitglied. Die Stufen der Holding bleiben den anderen erhalten.</li>
+            <li>deine Holding-Mitgliedschaft, Einladungen, Beiträge und Pinnwand-Nachrichten. Bist du Gründer, übernimmt der dienstälteste Vize, sonst das dienstälteste Mitglied. Die Stufen der Holding bleiben den anderen erhalten.</li>
           </ul>
           <p className="cloud-small">
             Dein {cloud.providerName || 'Google- bzw. Discord'}-Konto selbst bleibt bestehen. Den Zugriff von Cocoa Crown kannst du dort in den Kontoeinstellungen entfernen.

@@ -606,3 +606,72 @@ describe('Freunde besuchen und beschenken (0.18.0)', () => {
     expect(parseShowcase({ ...good, cities: ['stammhaus', 'stammhaus', 'atlantis'] })?.cities).toEqual(['stammhaus']);
   });
 });
+
+describe('Holding-Woche (0.19.0)', () => {
+  it('Wochenziel: beitragen, Bronze erreichen, Belohnung einmal abholen, Pinnwand', async () => {
+    const server = fakeServer();
+    server.clock = Date.UTC(2026, 11, 8, 12); // week of 7 December: Rezeptpunkte
+    const { Friends, holdingAction } = await import('../src/cloud/friends');
+    const { weekTargets } = await import('../src/config/holdingWeek');
+    const paid: [string, number][] = [];
+    const rewards: unknown[] = [];
+    const game = {
+      available: () => 10_000,
+      sharePrice: () => ({}) as never,
+      pay: (res: string, n: number) => paid.push([res, n]),
+      setLevels: () => undefined,
+      addRewards: (r: unknown) => rewards.push(r),
+    };
+    const as = async (provider: 'google' | 'discord', name?: string) => {
+      server.session = null;
+      const dev = new Device(`${provider}:1000`, 1000);
+      const { sync } = setup(server, dev);
+      const f = new Friends(sync, () => dev.summary(), () => clock, game);
+      await sync.signIn(provider);
+      for (let i = 0; i < 5 && f.loading; i++) await settle();
+      if (name) await f.claimName(name);
+      await f.refresh();
+      return f;
+    };
+    const d = await as('discord');
+    const g = await as('google', 'gregor');
+    await g.request('testspielerin');
+    server.session = { id: 'u-discord', name: 'T', provider: 'discord' };
+    await d.refresh();
+    await d.answer(d.data!.incoming[0].id, true);
+    await holdingAction(d, (api) => api.found('Kakao & Co.'));
+    await holdingAction(d, (api) => api.invite('u-google'));
+    server.session = { id: 'u-google', name: 'G', provider: 'google' };
+    await g.refresh();
+    await holdingAction(g, (api) => api.answerInvite(g.holding!.invites[0].holding_id, true));
+
+    const t = weekTargets('rezeptpunkte', 2);
+    expect(g.week).toMatchObject({ week: '2026-12-07', resource: 'rezeptpunkte', next_resource: 'anteile', members: 2, targets: t, progress: 0, claimable: [] });
+    // last week's resource no longer counts
+    expect(await g.contributeWeek('anteile' as never, 10)).toBe(false);
+    expect(g.holdingNotice?.text).toBe('Eine neue Woche hat begonnen. Schau dir das neue Wochenziel an.');
+    expect(paid).toEqual([]);
+    expect(await g.contributeWeek('rezeptpunkte', 300)).toBe(true);
+    expect(paid).toEqual([['rezeptpunkte', 300]]);
+    expect(g.holdingNotice?.text).toBe('300 Rezeptpunkte fürs Wochenziel: Bronze erreicht! Holt euch die Belohnung ab.');
+    expect(g.week?.progress).toBe(300);
+    expect(g.week?.claimable).toEqual([{ week: '2026-12-07', tier: 1 }]);
+    expect(g.incoming).toBe(1);
+    expect(g.holding?.holding?.log?.[0]).toMatchObject({ category: 'woche', resource: 'rezeptpunkte', amount: 300 });
+
+    expect(await g.claimWeek()).toBe(1);
+    expect(rewards).toEqual([{ giftBoosts: 1, goldenBeans: 0, freeHires: 0 }]);
+    expect(g.holdingNotice?.text).toBe('Wochenbelohnung: 1 Geschenk-Boost.');
+    expect(await g.claimWeek()).toBe(0);
+    expect(rewards).toHaveLength(1);
+    expect(g.incoming).toBe(0);
+
+    expect(await g.post(1)).toBe(true);
+    expect(await g.post(2)).toBe(false);
+    expect(g.holdingNotice?.text).toContain('Nicht so schnell');
+    server.session = { id: 'u-discord', name: 'T', provider: 'discord' };
+    await d.refresh();
+    expect(d.week?.messages.map((m) => [m.username, m.code])).toEqual([['gregor', 1]]);
+    expect(d.week?.claimable).toEqual([{ week: '2026-12-07', tier: 1 }]);
+  });
+});

@@ -4479,3 +4479,118 @@ button.fil-pin:disabled {
 .patch-version li b {
   display: block;
 }
+
+/* Holding-Woche und Pinnwand (0.19.0) */
+.week-card {
+  display: grid;
+  gap: 8px;
+}
+.week-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.week-title {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.week-title b {
+  font-size: 15px;
+}
+.week-title small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.week-bar {
+  position: relative;
+  margin: 10px 14px 4px 4px;
+  height: 14px;
+}
+.week-bar .bar {
+  display: block;
+  height: 12px;
+}
+.week-mark {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  line-height: 0;
+}
+.medal {
+  object-fit: contain;
+  flex: none;
+}
+.medal.dim {
+  filter: grayscale(0.45) brightness(1.05);
+  opacity: 0.6;
+}
+.week-progress {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.week-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.week-tier {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(200, 150, 62, 0.35);
+  background: rgba(255, 253, 246, 0.7);
+  text-align: center;
+  font-size: 12.5px;
+}
+.week-tier.on {
+  border-color: rgba(200, 150, 62, 0.9);
+  background: rgba(255, 244, 214, 0.95);
+}
+.week-tier small {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.week-tier .week-reward {
+  line-height: 1.2;
+}
+.pinnwand {
+  display: grid;
+  gap: 8px;
+}
+.pin-list {
+  display: grid;
+  gap: 4px;
+}
+.pin-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 13px;
+}
+.pin-row b {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin-row small {
+  color: var(--ink-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.pin-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.pin-choices .btn {
+  white-space: normal;
+  line-height: 1.2;
+  min-height: 40px;
+}

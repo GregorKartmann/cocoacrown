@@ -1,5 +1,6 @@
 import type { CloudSummary, SharedSummary } from './backend';
 import type { Showcase } from './showcase';
+import type { WeekResource } from '../config/holdingWeek';
 import type { HoldingCategory, HoldingLevels, HoldingResource } from '../config/holding';
 
 /** A player as friends see them. */
@@ -83,8 +84,38 @@ export interface HoldingInfo {
   totals?: { user_id: string; username: string; given: Partial<Record<HoldingResource, number>> }[];
   /** The caller's gifts within the last 24 hours. */
   today?: Partial<Record<HoldingResource, number>>;
-  log?: { username: string; category: HoldingCategory; resource: HoldingResource; amount: number; at: string }[];
+  /** category "woche": a gift to the weekly goal (0.19.0). */
+  log?: { username: string; category: HoldingCategory | 'woche'; resource: HoldingResource; amount: number; at: string }[];
 }
+
+/** Holding-Woche (0.19.0): the weekly goal of the caller's holding and its Pinnwand. */
+export interface HoldingWeekInfo {
+  ok: true;
+  /** Monday, YYYY-MM-DD. */
+  week: string;
+  ends: string;
+  resource: WeekResource;
+  next_resource: WeekResource;
+  members: number;
+  targets: [number, number, number];
+  progress: number;
+  /** When Bronze, Silber, Gold were reached (null: not yet). */
+  reached: (string | null)[];
+  /** Medals of this and last week the caller can still take. */
+  claimable: { week: string; tier: number }[];
+  /** Newest first, at most 30, at most 7 days old. */
+  messages: { username: string; code: number; at: string }[];
+}
+
+export type HoldingWeekResult = HoldingWeekInfo | { ok: false; error: 'not_member' };
+
+export type WeekContributeResult =
+  | { ok: true; accepted: number; progress: number; up: number }
+  | { ok: false; error: 'not_member' | 'invalid_amount' | 'wrong_resource' | 'week_full' | 'daily_limit'; left?: number; resource?: string };
+
+export type WeekClaimResult = { ok: true; claimed: { week: string; tier: number }[] } | { ok: false; error: 'not_member' };
+
+export type SayResult = { ok: true } | { ok: false; error: 'not_member' | 'invalid_code' | 'too_fast' };
 
 export type ContributeError = 'not_member' | 'invalid_amount' | 'invalid_category' | 'max_level' | 'not_needed' | 'stage_full' | 'daily_limit';
 
@@ -173,6 +204,11 @@ export interface SocialBackend {
   like(userId: string): Promise<FriendActionResult>;
   sendGift(userId: string): Promise<FriendActionResult>;
   claimGifts(): Promise<ClaimGiftsResult>;
+  /** 0.19.0; null while the server still runs 0.18 (supabase/007 not run yet). */
+  holdingWeek(): Promise<HoldingWeekResult | null>;
+  weekContribute(res: WeekResource, amount: number): Promise<WeekContributeResult>;
+  weekClaim(): Promise<WeekClaimResult>;
+  say(code: number): Promise<SayResult>;
   claimName(name: string | null): Promise<ClaimResult>;
   request(username: string): Promise<RequestResult>;
   answer(id: number, accept: boolean): Promise<boolean>;

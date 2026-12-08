@@ -877,3 +877,70 @@ test('Patch Notes: nicht für neue Spieler, einmal nach einem Update, jederzeit 
   await expect(page.getByTestId('patch-notes')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('Holding-Woche: Rezeptpunkte geben, Bronze und Silber abholen, Pinnwand (Test-Server)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?debug=1&cloudfake=1');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __cc?: unknown }).__cc);
+  // signed in with a holding of one member, in the week of 7 December (Rezeptpunkte)
+  await page.evaluate(() => {
+    const at = new Date(Date.UTC(2026, 11, 8, 9)).toISOString();
+    const server = {
+      rows: {},
+      session: { id: 'u-discord', name: 'Testspielerin', provider: 'discord' },
+      clock: Date.UTC(2026, 11, 8, 12),
+      failNext: 0,
+      calls: [],
+      profiles: { 'u-discord': { username: 'testspielerin', provider: 'discord', summary: {}, seen: at } },
+      friendships: [],
+      discord: {},
+      holdings: [{ id: 'h-1', name: 'Kakao & Co.', at, members: [{ user: 'u-discord', role: 'gruender', at }], invites: [] }],
+      gifts: [],
+      likes: [],
+      weekClaims: [],
+    };
+    localStorage.setItem('cocoa-crown:fakecloud', JSON.stringify(server));
+    localStorage.setItem('cocoa-crown:auth', 'fake-session');
+    const st = (window as unknown as { __cc: { store: { state: { research: { points: number } }; onHidden(): void } } }).__cc.store;
+    st.state.research.points = 2000;
+    st.onHidden();
+  });
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.getByTestId('nav-holding').click();
+  const card = page.getByTestId('week-card');
+  await expect(card).toContainText('Wochenziel: Rezeptpunkte');
+  await expect(card).toContainText('nächste Woche Anteile');
+  await expect(page.getByTestId('week-progress')).toContainText('0 / 1.800 Rezeptpunkte');
+  await expect(page.getByTestId('week-tier-1')).toContainText('240');
+  await expect(page.getByTestId('week-tier-3')).toContainText('1 Manager + 1 Bohne + 1 Boost');
+  await page.getByTestId('week-give').click();
+  // the daily limit (800) caps the gift
+  await page.getByTestId('give-max-woche-rezeptpunkte').click();
+  await expect(page.getByTestId('week-progress')).toContainText('800 / 1.800 Rezeptpunkte');
+  await expect(page.getByTestId('holding-panel')).toContainText('Silber erreicht!');
+  await expect(page.getByTestId('nav-holding').locator('.dot')).toBeVisible();
+  await page.screenshot({ path: 'test-results/holding-week.png' });
+  const before = await page.evaluate(() => {
+    const s = (window as unknown as { __cc: { store: { state: { research: { points: number }; rewards: Record<string, number> } } } }).__cc.store.state;
+    return { points: s.research.points, ...s.rewards };
+  });
+  expect(before.points).toBe(1200);
+  await page.getByTestId('week-claim').click();
+  await expect(page.getByTestId('week-claim')).toHaveCount(0);
+  await expect(page.getByTestId('holding-panel')).toContainText('Wochenbelohnung: 1 Goldene Bohne, 2 Geschenk-Boosts.');
+  const after = await page.evaluate(() => (window as unknown as { __cc: { store: { state: { rewards: Record<string, number> } } } }).__cc.store.state.rewards);
+  expect(after.goldenBeans - before.goldenBeans).toBe(1);
+  expect(after.giftBoosts - before.giftBoosts).toBe(2);
+
+  await page.getByTestId('pin-open').click();
+  await page.getByTestId('pin-say-3').click();
+  await expect(page.getByTestId('pinnwand')).toContainText('testspielerin');
+  await expect(page.getByTestId('pinnwand')).toContainText('Auf geht’s, Wochenziel!');
+  await expect(page.getByTestId('holding-log')).toContainText('fürs Wochenziel');
+  await page.getByTestId('pinnwand').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/holding-pinnwand.png' });
+  expect(errors).toEqual([]);
+});

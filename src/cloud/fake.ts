@@ -3,6 +3,7 @@ import type { CloudBackend, CloudSummary, CloudUser, RemoteSave } from './backen
 import { HOLDING_MAX_LEVEL, HOLDING_RESOURCE, stageNeeds, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
 import { HOLDING_MAX, HOLDING_NAME_RULE, VIZE_MAX, type ClaimResult, type HoldingData, type HoldingResult, type HoldingRole, type RequestResult, type SocialBackend, type SocialData } from './social';
 import { GIFT } from '../config/friends';
+import { QUICK_MESSAGES, weekResource, weekTargets } from '../config/holdingWeek';
 import type { Showcase } from './showcase';
 
 interface FakeProfile {
@@ -35,7 +36,10 @@ interface FakeHolding {
   at: string;
   levels?: HoldingLevels;
   progress?: Partial<Record<HoldingCategory, Partial<Record<HoldingResource, number>>>>;
-  gifts?: { user: string; category: HoldingCategory; resource: HoldingResource; amount: number; at: number }[];
+  gifts?: { user: string; category: HoldingCategory | 'woche'; resource: HoldingResource; amount: number; at: number }[];
+  /** 0.19.0: weekly goals (Monday → progress and when each medal was reached) and the Pinnwand. */
+  weeks?: Record<string, { progress: number; reached: (number | null)[] }>;
+  messages?: { user: string; code: number; at: number }[];
   members: { user: string; role: HoldingRole; at: string }[];
   invites: { user: string; by: string; at: string }[];
 }
@@ -69,6 +73,8 @@ export interface FakeServer {
   holdings: FakeHolding[];
   gifts: FakeGift[];
   likes: FakeLike[];
+  /** 0.19.0: medals taken, "user|week|tier". */
+  weekClaims: string[];
 }
 
 export function fakeServer(): FakeServer {
@@ -85,6 +91,7 @@ export function fakeServer(): FakeServer {
     holdings: [],
     gifts: [],
     likes: [],
+    weekClaims: [],
   };
 }
 
@@ -272,6 +279,8 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       server.friendships = server.friendships.filter((x) => x.requester !== uid && x.addressee !== uid);
       server.gifts = server.gifts.filter((g) => g.sender !== uid && g.recipient !== uid);
       server.likes = server.likes.filter((l) => l.liker !== uid && l.owner !== uid);
+      server.weekClaims = server.weekClaims.filter((c) => !c.startsWith(`${uid}|`));
+      for (const h of server.holdings) h.messages = h.messages?.filter((m) => m.user !== uid);
       delete server.profiles[uid];
       persist();
     },
@@ -333,6 +342,8 @@ export function fakeBackend(server: FakeServer, storage?: Storage, userFor: (p: 
       server.friendships = server.friendships.filter((x) => x.requester !== uid && x.addressee !== uid);
       server.gifts = server.gifts.filter((g) => g.sender !== uid && g.recipient !== uid);
       server.likes = server.likes.filter((l) => l.liker !== uid && l.owner !== uid);
+      server.weekClaims = server.weekClaims.filter((c) => !c.startsWith(`${uid}|`));
+      for (const h of server.holdings) h.messages = h.messages?.filter((m) => m.user !== uid);
       delete server.profiles[uid];
       delete server.rows[uid];
       server.session = null;
@@ -392,7 +403,24 @@ function fakeHolding(
   persist: () => void,
   stamp: () => string,
   call: (n: string) => void,
-): Pick<SocialBackend, 'holding' | 'found' | 'rename' | 'invite' | 'withdraw' | 'answerInvite' | 'leave' | 'kick' | 'setRole' | 'transfer' | 'disband' | 'contribute'> {
+): Pick<
+  SocialBackend,
+  'holding' | 'found' | 'rename' | 'invite' | 'withdraw' | 'answerInvite' | 'leave' | 'kick' | 'setRole' | 'transfer' | 'disband' | 'contribute' | 'holdingWeek' | 'weekContribute' | 'weekClaim' | 'say'
+> {
+  /** Monday of the fake clock's week (UTC), YYYY-MM-DD. */
+  const monday = (offsetWeeks = 0) => {
+    const d = new Date(server.clock);
+    const back = (d.getUTCDay() + 6) % 7;
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back + offsetWeeks * 7)).toISOString().slice(0, 10);
+  };
+  const joinedAt = (h: FakeHolding, uid: string) => Date.parse(h.members.find((m) => m.user === uid)?.at ?? '1970-01-01');
+  const claimableFor = (h: FakeHolding, uid: string) =>
+    [monday(-1), monday()].flatMap((w) =>
+      (h.weeks?.[w]?.reached ?? [])
+        .map((at, i) => ({ week: w, tier: i + 1, at }))
+        .filter((x) => x.at !== null && x.at >= joinedAt(h, uid) && !server.weekClaims.includes(`${uid}|${x.week}|${x.tier}`))
+        .map(({ week, tier }) => ({ week, tier })),
+    );
   const norm = (n: string) => n.trim().replace(/\s+/g, ' ');
   const valid = (n: string) => n.length >= 3 && n.length <= 24 && HOLDING_NAME_RULE.test(n);
   const friends = (a: string, b: string) => server.friendships.some((f) => f.status === 'accepted' && ((f.requester === a && f.addressee === b) || (f.requester === b && f.addressee === a)));
@@ -581,6 +609,92 @@ function fakeHolding(
       } else h.progress[category] = prog;
       persist();
       return { ok: true, accepted, level: lvl, up };
+    },
+    async holdingWeek() {
+      call('holdingWeek');
+      const uid = me();
+      const x = mine(uid);
+      if (!x) return { ok: false, error: 'not_member' };
+      const h = x.h;
+      const w = monday();
+      const res = weekResource(w);
+      const wk = h.weeks?.[w];
+      h.messages = (h.messages ?? []).filter((m) => m.at >= server.clock - 7 * 86_400_000);
+      return {
+        ok: true,
+        week: w,
+        ends: new Date(Date.parse(`${monday(1)}T00:00:00Z`)).toISOString(),
+        resource: res,
+        next_resource: weekResource(monday(1)),
+        members: h.members.length,
+        targets: weekTargets(res, h.members.length),
+        progress: wk?.progress ?? 0,
+        reached: (wk?.reached ?? [null, null, null]).map((t) => (t === null ? null : new Date(t).toISOString())),
+        claimable: claimableFor(h, uid),
+        messages: [...h.messages]
+          .sort((a, b) => b.at - a.at)
+          .slice(0, 30)
+          .map((m) => ({ username: server.profiles[m.user]?.username ?? '?', code: m.code, at: new Date(m.at).toISOString() })),
+      };
+    },
+    async weekContribute(res, amount) {
+      call('weekContribute');
+      const uid = me();
+      if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) return { ok: false, error: 'invalid_amount' };
+      const x = mine(uid);
+      if (!x) return { ok: false, error: 'not_member' };
+      const h = x.h;
+      const w = monday();
+      const current = weekResource(w);
+      if (res !== current) return { ok: false, error: 'wrong_resource', resource: current };
+      const t = weekTargets(current, h.members.length);
+      h.weeks = { ...(h.weeks ?? {}) };
+      const wk = h.weeks[w] ?? { progress: 0, reached: [null, null, null] };
+      if (wk.progress >= t[2]) return { ok: false, error: 'week_full' };
+      const cap = HOLDING_RESOURCE[res].perDay;
+      const used = server.holdings
+        .flatMap((y) => y.gifts ?? [])
+        .filter((g) => g.user === uid && g.resource === res && g.at > server.clock - 86400_000)
+        .reduce((a, g) => a + g.amount, 0);
+      if (used >= cap || (res === 'manager' && used + amount > cap)) return { ok: false, error: 'daily_limit', left: Math.max(cap - used, 0) };
+      const accepted = res === 'manager' ? amount : Math.min(amount, t[2] - wk.progress, cap - used);
+      server.clock += 1000;
+      h.gifts = [...(h.gifts ?? []), { user: uid, category: 'woche', resource: res, amount: accepted, at: server.clock }];
+      const total = wk.progress + accepted;
+      let up = 0;
+      const reached = wk.reached.map((at, i) => {
+        if (at === null && total >= t[i]) {
+          up = i + 1;
+          return server.clock;
+        }
+        return at;
+      });
+      h.weeks[w] = { progress: total, reached };
+      persist();
+      return { ok: true, accepted, progress: total, up };
+    },
+    async weekClaim() {
+      call('weekClaim');
+      const uid = me();
+      const x = mine(uid);
+      if (!x) return { ok: false, error: 'not_member' };
+      const claimed = claimableFor(x.h, uid);
+      server.weekClaims.push(...claimed.map((c) => `${uid}|${c.week}|${c.tier}`));
+      persist();
+      return { ok: true, claimed };
+    },
+    async say(code) {
+      call('say');
+      const uid = me();
+      if (!Number.isInteger(code) || code < 0 || code >= QUICK_MESSAGES.length) return { ok: false, error: 'invalid_code' };
+      const x = mine(uid);
+      if (!x) return { ok: false, error: 'not_member' };
+      const mineMsgs = (x.h.messages ?? []).filter((m) => m.user === uid);
+      if (mineMsgs.some((m) => m.at > server.clock - 10_000) || mineMsgs.filter((m) => m.at > server.clock - 3_600_000).length >= 20) return { ok: false, error: 'too_fast' };
+      server.clock += 1000;
+      x.h.messages = [...(x.h.messages ?? []), { user: uid, code, at: server.clock }];
+      persist();
+      return { ok: true };
     },
     async disband() {
       call('disband');

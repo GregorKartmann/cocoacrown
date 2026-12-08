@@ -1,7 +1,20 @@
 import type { Decimal } from '../core/num';
 import { HOLDING_CATEGORY, HOLDING_RESOURCE, type HoldingCategory, type HoldingLevels, type HoldingResource } from '../config/holding';
 import { sharedSummary, type CloudSummary } from './backend';
-import { claimError, contributeError, holdingError, requestMessage, type FriendActionResult, type HoldingData, type HoldingResult, type SocialBackend, type SocialData, type VisitResult } from './social';
+import {
+  claimError,
+  contributeError,
+  holdingError,
+  requestMessage,
+  type FriendActionResult,
+  type HoldingData,
+  type HoldingResult,
+  type HoldingWeekInfo,
+  type SocialBackend,
+  type SocialData,
+  type VisitResult,
+} from './social';
+import { MEDALS, rewardsFor, type WeekResource } from '../config/holdingWeek';
 import type { Showcase } from './showcase';
 import { GIFT } from '../config/friends';
 
@@ -21,6 +34,8 @@ export interface HoldingGame {
   addGiftBoosts?(n: number): void;
   /** Short message at the bottom of the screen. */
   toast?(text: string, tone: 'good' | 'warn' | 'info' | 'gold'): void;
+  /** 0.19.0: rewards of the weekly goal go into the reward stock. */
+  addRewards?(r: { giftBoosts: number; goldenBeans: number; freeHires: number }): void;
 }
 import type { CloudSync } from './sync';
 
@@ -42,6 +57,8 @@ export class Friends {
   /** Last answer to an action, shown under the search field. */
   notice: { text: string; good: boolean } | null = null;
   lastFetch = 0;
+  /** 0.19.0: the holding's weekly goal and Pinnwand (null: no holding or server still on 0.18). */
+  week: HoldingWeekInfo | null = null;
 
   private listeners = new Set<() => void>();
   private version = 0;
@@ -59,6 +76,7 @@ export class Friends {
       this.userId = id;
       this.data = null;
       this.holding = null;
+      this.week = null;
       this.holdingNotice = null;
       this.error = null;
       this.notice = null;
@@ -84,9 +102,9 @@ export class Friends {
     return !!this.cloud.user;
   }
 
-  /** Open friend requests, holding invitations and waiting gifts (for the dot on the menu button). */
+  /** Open friend requests, holding invitations, waiting gifts and medals to take (for the dot on the menu button). */
   get incoming(): number {
-    return (this.data?.incoming.length ?? 0) + (this.holding?.invites.length ?? 0) + (this.data?.gifts?.length ?? 0);
+    return (this.data?.incoming.length ?? 0) + (this.holding?.invites.length ?? 0) + (this.data?.gifts?.length ?? 0) + (this.week?.claimable.length ?? 0);
   }
 
   /** Server functions, for the holding actions. */
@@ -116,6 +134,8 @@ export class Friends {
       this.data = data;
       this.holding = data.me ? await api.holding() : null;
       if (data.me) this.game?.setLevels(this.holding?.holding?.levels ?? {}, this.holding?.holding?.name ?? null);
+      const week = this.holding?.holding ? await api.holdingWeek() : null;
+      this.week = week?.ok ? week : null;
       this.error = null;
     } catch (e) {
       this.error = e instanceof Error ? e.message : 'Freunde konnten nicht geladen werden.';
@@ -280,6 +300,89 @@ export class Friends {
       } else this.holdingNotice = { text: contributeError(r, rdef.name), good: false };
     } catch (e) {
       this.holdingNotice = { text: e instanceof Error ? e.message : 'Fehlgeschlagen.', good: false };
+    }
+    await this.refresh();
+    return ok;
+  }
+
+  /**
+   * Gives this week's resource to the weekly goal (0.19.0). Like a stage gift:
+   * the game pays only what the server accepted.
+   */
+  async contributeWeek(res: WeekResource, amount: number, managerId?: string): Promise<boolean> {
+    const game = this.game;
+    const rdef = HOLDING_RESOURCE[res];
+    if (!game) return false;
+    if (!Number.isInteger(amount) || amount < 1 || (res !== 'manager' && amount > game.available(res))) {
+      this.holdingNotice = { text: `Dafür reichen deine ${rdef.name} nicht.`, good: false };
+      this.changed();
+      return false;
+    }
+    let ok = false;
+    try {
+      const r = await (await this.api()).weekContribute(res, amount);
+      if (r.ok) {
+        ok = true;
+        game.pay(res, r.accepted, managerId);
+        const what = res === 'manager' ? `Manager (${r.accepted} ${r.accepted === 1 ? 'Punkt' : 'Punkte'})` : `${r.accepted.toLocaleString('de-DE')} ${r.accepted === 1 ? rdef.one : rdef.name}`;
+        this.holdingNotice = {
+          text: r.up ? `${what} fürs Wochenziel: ${MEDALS[r.up - 1].name} erreicht! Holt euch die Belohnung ab.` : `Danke! ${what} fürs Wochenziel.`,
+          good: true,
+        };
+      } else
+        this.holdingNotice = {
+          text:
+            r.error === 'wrong_resource'
+              ? 'Eine neue Woche hat begonnen. Schau dir das neue Wochenziel an.'
+              : r.error === 'week_full'
+                ? 'Gold ist schon erreicht. Mehr braucht das Wochenziel nicht.'
+                : contributeError(r as never, rdef.name),
+          good: false,
+        };
+    } catch (e) {
+      this.holdingNotice = { text: e instanceof Error ? e.message : 'Fehlgeschlagen.', good: false };
+    }
+    await this.refresh();
+    return ok;
+  }
+
+  /** Takes all earned medals and puts their rewards into the game (0.19.0). */
+  async claimWeek(): Promise<number> {
+    let n = 0;
+    try {
+      const r = await (await this.api()).weekClaim();
+      if (r.ok && r.claimed.length) {
+        n = r.claimed.length;
+        const sum = rewardsFor(r.claimed.map((c) => c.tier));
+        this.game?.addRewards?.(sum);
+        const parts = [
+          sum.freeHires ? `${sum.freeHires} ${sum.freeHires === 1 ? 'kostenloser Manager' : 'kostenlose Manager'}` : '',
+          sum.goldenBeans ? `${sum.goldenBeans} ${sum.goldenBeans === 1 ? 'Goldene Bohne' : 'Goldene Bohnen'}` : '',
+          sum.giftBoosts ? `${sum.giftBoosts} ${sum.giftBoosts === 1 ? 'Geschenk-Boost' : 'Geschenk-Boosts'}` : '',
+        ].filter(Boolean);
+        this.holdingNotice = { text: `Wochenbelohnung: ${parts.join(', ')}.`, good: true };
+      } else if (!r.ok) this.holdingNotice = { text: 'Du bist in keiner Holding.', good: false };
+    } catch (e) {
+      this.holdingNotice = { text: e instanceof Error ? e.message : 'Abholen fehlgeschlagen.', good: false };
+    }
+    await this.refresh();
+    return n;
+  }
+
+  /** One of the Pinnwand's fixed sentences (0.19.0). */
+  async post(code: number): Promise<boolean> {
+    let ok = false;
+    try {
+      const r = await (await this.api()).say(code);
+      ok = r.ok;
+      if (!r.ok)
+        this.holdingNotice = {
+          text: r.error === 'too_fast' ? 'Nicht so schnell: höchstens eine Nachricht alle 10 Sekunden und 20 pro Stunde.' : r.error === 'not_member' ? 'Du bist in keiner Holding.' : 'Diese Nachricht gibt es nicht.',
+          good: false,
+        };
+      else this.holdingNotice = null;
+    } catch (e) {
+      this.holdingNotice = { text: e instanceof Error ? e.message : 'Senden fehlgeschlagen.', good: false };
     }
     await this.refresh();
     return ok;

@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.18.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden (Fabrik besuchen, Daumen hoch, tägliche Geschenk-Boosts) und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.19.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden (Fabrik besuchen, Daumen hoch, tägliche Geschenk-Boosts) und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
 
 ## Starten
 
@@ -88,7 +88,7 @@ Login und Cloud-Spielstand laufen über Supabase (`src/config/cloud.ts`: Projekt
 
 ## Freunde (ab 0.14.0) und Supabase-SQL
 
-Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql` bis `006_freunde_besuch.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
+Die SQL-Dateien in `supabase/` werden der Reihe nach einmal im SQL-Editor von Supabase ausgeführt (`001_saves.sql` bis `007_holding_woche.sql`). `tests/sql.test.ts` führt sie gegen eine lokale Postgres-Datenbank (PGlite) mit nachgebautem `auth`-Schema und den Standardrechten von Supabase aus und prüft Funktionen und Row Level Security.
 
 - `profiles`: Spielername je Konto. Discord-Spieler bekommen ihren Discord-Namen (`full_name` aus den Anmeldedaten), Google-Spieler wählen 3–20 Zeichen.
 - `friendships`: Anfragen und Freundschaften. Gelesen und geschrieben wird nur über die Funktionen `cc_social`, `cc_claim_name`, `cc_friend_request`, `cc_friend_answer`, `cc_friend_remove`, `cc_profile_delete`.
@@ -113,6 +113,13 @@ Vier Kategorien mit je 10 Stufen (`src/config/holding.ts`, auf dem Server `publi
 - Manager zählen nach Seltenheit 1/2/4/8 Punkte und verlassen das eigene Spiel.
 - `cc_holding_contribute` bucht Beiträge, nimmt höchstens, was die Stufe noch braucht (Manager ganz), und prüft Tageslimits je Spieler (600 Anteile, 40 Manager-Punkte, 800 Rezeptpunkte, 10 Bohnen, 400 Kronen in 24 Stunden). Das Spiel zieht erst nach der Bestätigung genau die angenommene Menge ab.
 - Die Stufen stehen im Spielstand (Version 12), damit die Boni auch offline wirken.
+
+## Holding-Woche und Pinnwand (ab 0.19.0)
+
+- **Wochenziel** (`src/config/holdingWeek.ts`, `supabase/007_holding_woche.sql`): Montag bis Sonntag nach deutscher Zeit; jede Woche zählt eine Ressource, reihum Rezeptpunkte, Anteile, Kronen, Manager-Punkte (ab der Woche vom 7.12.2026). Bronze, Silber, Gold je Mitglied (mindestens 3 gerechnet): Rezeptpunkte 80/250/600, Anteile 60/200/500, Kronen 30/100/250, Manager-Punkte 4/12/30. Beiträge laufen über `cc_week_contribute`, werden in `holding_contributions` mit Kategorie `woche` gebucht und zählen gegen dieselben Tageslimits wie die Stufen.
+- **Belohnungen** für jedes Mitglied, das vor dem Erreichen der Medaille beigetreten ist: Bronze 1 Geschenk-Boost, Silber 1 Goldene Bohne + 1 Boost, Gold 1 kostenloser Manager + 1 Bohne + 1 Boost. `cc_week_claim` merkt sich je Spieler, Woche und Medaille die Abholung (auch über Holding-Wechsel hinweg); abholbar bis Ende der Folgewoche. Das Spiel schreibt die Belohnungen gut (`addHoldingRewards`).
+- **Pinnwand** (`cc_holding_say`): nur die 12 Sätze aus `QUICK_MESSAGES`, der Server speichert die Nummer; höchstens eine Nachricht alle 10 Sekunden und 20 pro Stunde, gelöscht nach 7 Tagen.
+- Server und Spiel rechnen Ressource und Ziele gleich; `tests/sql_woche.test.ts` prüft das. Solange `007` nicht eingespielt ist, blendet das Spiel Wochenziel und Pinnwand aus.
 
 ## Patch Notes (ab 0.18.0)
 
