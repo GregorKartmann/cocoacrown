@@ -317,6 +317,24 @@ export interface WinterState {
   clicker: number;
 }
 
+/** Silvester-Event „Feuerwerk-Werkstatt“ of one season (see sim/silvester.ts, 0.20.0). */
+export interface SilvesterState {
+  /** Year in which the season starts (27 December); 0 = never played. */
+  season: number;
+  /** Funken to spend, and earned in this season. */
+  sparks: number;
+  earned: number;
+  stations: WinterFloorState[];
+  /** Glücksbringer (days 1–11) opened and collected. */
+  opened: number[];
+  claimed: number[];
+  /** Funkenmarkt purchases per item, and the event day of the last one. */
+  shop: Record<string, number>;
+  shopDay: Record<string, number>;
+  /** Level of the Zündautomat (0 = none, up to 5). */
+  igniter: number;
+}
+
 export interface Settings {
   notation: Notation;
   sound: boolean;
@@ -354,6 +372,7 @@ export interface GameState {
   rewards: { freeHires: number; goldenBeans: number; /** Gift boosts from friends waiting to be started (0.18.0). */ giftBoosts: number };
   daily: DailyState;
   winter: WinterState;
+  silvester: SilvesterState;
   contracts: ContractsState;
   /** Levels of the player's holding (0.16.0), kept with the save so the bonuses also work offline. */
   holding: { levels: Partial<Record<'produktion' | 'logistik' | 'vertrieb' | 'forschung', number>>; name: string | null };

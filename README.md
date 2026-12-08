@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.19.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen und dem Advent-Event „Lebkuchen-Manufaktur“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden (Fabrik besuchen, Daumen hoch, tägliche Geschenk-Boosts) und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.20.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen dem Advent-Event „Lebkuchen-Manufaktur“ und dem Silvester-Event „Feuerwerk-Werkstatt“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden (Fabrik besuchen, Daumen hoch, tägliche Geschenk-Boosts) und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
 
 ## Starten
 
@@ -57,6 +57,8 @@ Die Simulation läuft mit 20 Schritten pro Sekunde unabhängig von der Bildrate.
 
 Advent-Event testen: `?debug=1&advent=2026-12-06` (optional mit Uhrzeit `2026-12-06T23:59`) stellt die Event-Uhr auf dieses lokale Datum. Ohne Debug gilt immer die Uhr des Geräts in seiner Ortszeit: November Vorschau, 1.–24. Dezember je ein neues Türchen um Mitternacht, 25./26. Bonus-Türchen, ab 27. Dezember beendet. Logik in `src/sim/winter.ts`, Zahlen und Türchen in `src/config/winter.ts`.
 
+Silvester-Event testen: `?debug=1&advent=2026-12-31T23:58` oder `2027-01-01`. Vom 27. Dezember bis 6. Januar läuft die Feuerwerk-Werkstatt (Tag 1–11, die Saison trägt das Jahr des Dezembers), bis 10. Januar bleibt der Knopf als Rückblick sichtbar. Logik in `src/sim/silvester.ts`, Zahlen und Glücksbringer in `src/config/silvester.ts`.
+
 ## Grafiken aktualisieren
 
 ```bash
@@ -75,6 +77,7 @@ python3 -I scripts/prepare-contracts.py <Pfad/zu/Cocoa_Crown_Vertraege_und_Schat
 python3 -I scripts/prepare-floors910.py <Pfad/zu/Cocoa_Crown_Etagen_09_10> .
 python3 -I scripts/prepare-medals.py <medaille_platin.png> <medaille_diamant.png> .
 python3 -I scripts/prepare-011.py <Pfad/zu/Cocoa_Crown_0_11> .
+python3 -I scripts/prepare-silvester.py <Pfad/zu/Cocoa_Crown_Silvester> .
 ```
 
 ## Cloud-Spielstand (ab 0.13.0)
@@ -140,6 +143,14 @@ Jede Version bekommt einen Eintrag ganz oben in `src/config/patchnotes.ts` (Tite
 - Im Spiel: Einstellungen → Konto & Cloud-Spielstand → „Meine Daten herunterladen“ (JSON-Datei) und „Konto löschen“ (wahlweise auch den Spielstand auf dem Gerät).
 - Ohne Anmeldung stellt die App nur Anfragen an die eigene Adresse; der Browser-Test „Datenschutz“ prüft das.
 - Im Supabase-Dashboard: Authentication → Audit Logs → „Disable writing auth audit logs to project database“ einschalten, damit IP-Adressen nicht dauerhaft in der Datenbank liegen.
+
+## Feuerwerk-Werkstatt (ab 0.20.0)
+
+- **Zeitraum:** 27. Dezember bis 6. Januar nach Ortszeit des Geräts, ein Glücksbringer je Tag (`CHARMS`), verpasste lassen sich bis zum 6. Januar nachholen. Der Event-Knopf ersetzt ab dem 27. Dezember den Adventskalender und verschwindet am 11. Januar. Spielstand ab Version 14 (`silvester` in `GameState`, Migration 13→14).
+- **Werkstatt:** drei Stationen (Pulvermühle, Raketenwerkstatt, Batterie-Atelier) mit denselben Zahlen wie die ersten drei Winter-Etagen; Station 2 und 3 werden mit dem Hufeisen (29.12.) und der Neujahrsbrezel (1.1.) baubar, Helfer kommen mit Schornsteinfeger, Glücksschwein und Kleeblatt. Offline zählen 2 Stunden, mit der Sternschnuppe 8.
+- **Stella Funkenflug** (31.12.): legendäre Aufzugs-Managerin mit Tempo-Bonus; wer sie schon hat, bekommt einen kostenlosen Manager. Ab dann bringen Tagesziele zusätzlich Funken.
+- **Funkenmarkt:** ab dem ersten Glücksbringer, je Ware einmal am Tag (Goldene Bohne bis 6×, Rezeptpunkte bis 4×, Manager bis 2×). **Zündautomat** (`IGNITER`): fünf Stufen für 60.000, 1,5 Mio., 12 Mio., 80 Mio. und 500 Mio. Funken, 1–5 Tipps pro Sekunde auf jede Station. Simulation mit zwei Sitzungen à 1 h pro Tag: Stufen am 27.12., 29.12., 30.12., 1.1. und 5.1.
+- **Grafiken:** 37 Bilder unter `src/assets/art/silvester/`, vorbereitet mit `python3 -I scripts/prepare-silvester.py <Pfad/zu/Cocoa_Crown_Silvester> .`
 
 ## Autoklicker (ab 0.16.1)
 

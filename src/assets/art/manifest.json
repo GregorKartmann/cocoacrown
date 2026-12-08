@@ -915,6 +915,154 @@
   "h": 160,
   "w": 136
  },
+ "silvester/effekte/feuerwerk_gold": {
+  "h": 94,
+  "w": 95
+ },
+ "silvester/effekte/feuerwerk_petrol": {
+  "h": 93,
+  "w": 97
+ },
+ "silvester/effekte/feuerwerk_rot": {
+  "h": 94,
+  "w": 97
+ },
+ "silvester/effekte/funkenregen": {
+  "h": 79,
+  "w": 44
+ },
+ "silvester/figuren/feuerwerksmeisterin": {
+  "h": 391,
+  "w": 185
+ },
+ "silvester/figuren/feuerwerksmeisterin_portrait": {
+  "h": 195,
+  "w": 205
+ },
+ "silvester/gluecksbringer/dreikoenigsstern": {
+  "h": 190,
+  "w": 157
+ },
+ "silvester/gluecksbringer/fliegenpilz": {
+  "h": 190,
+  "w": 184
+ },
+ "silvester/gluecksbringer/glueckspfennig": {
+  "h": 190,
+  "w": 186
+ },
+ "silvester/gluecksbringer/gluecksschwein": {
+  "h": 165,
+  "w": 190
+ },
+ "silvester/gluecksbringer/hufeisen": {
+  "h": 190,
+  "w": 185
+ },
+ "silvester/gluecksbringer/kleeblatt": {
+  "h": 190,
+  "w": 173
+ },
+ "silvester/gluecksbringer/marienkaefer": {
+  "h": 186,
+  "w": 190
+ },
+ "silvester/gluecksbringer/neujahrsbrezel": {
+  "h": 155,
+  "w": 190
+ },
+ "silvester/gluecksbringer/schornsteinfeger": {
+  "h": 190,
+  "w": 128
+ },
+ "silvester/gluecksbringer/sternschnuppe": {
+  "h": 127,
+  "w": 190
+ },
+ "silvester/hintergruende/batterie_atelier": {
+  "h": 512,
+  "w": 1024
+ },
+ "silvester/hintergruende/pulvermuehle": {
+  "h": 512,
+  "w": 1024
+ },
+ "silvester/hintergruende/raketenwerkstatt": {
+  "h": 512,
+  "w": 1024
+ },
+ "silvester/kalender/kachel_abgeholt": {
+  "h": 116,
+  "w": 256
+ },
+ "silvester/kalender/kachel_geoeffnet": {
+  "h": 116,
+  "w": 256
+ },
+ "silvester/kalender/kachel_gesperrt": {
+  "h": 116,
+  "w": 256
+ },
+ "silvester/kalender/kachel_verfuegbar": {
+  "h": 116,
+  "w": 256
+ },
+ "silvester/maschinen/huelsenwickler": {
+  "h": 374,
+  "w": 376
+ },
+ "silvester/maschinen/pulvermuehle": {
+  "h": 391,
+  "w": 376
+ },
+ "silvester/maschinen/zuendtisch": {
+  "h": 374,
+  "w": 376
+ },
+ "silvester/oberflaeche/funke": {
+  "h": 190,
+  "w": 178
+ },
+ "silvester/oberflaeche/knallbonbon": {
+  "h": 154,
+  "w": 190
+ },
+ "silvester/oberflaeche/markt_siegel": {
+  "h": 190,
+  "w": 189
+ },
+ "silvester/oberflaeche/werkstatt": {
+  "h": 183,
+  "w": 190
+ },
+ "silvester/oberflaeche/zuendautomat": {
+  "h": 190,
+  "w": 170
+ },
+ "silvester/produkte/batterie": {
+  "h": 172,
+  "w": 190
+ },
+ "silvester/produkte/rakete": {
+  "h": 190,
+  "w": 139
+ },
+ "silvester/produkte/schwarzpulver": {
+  "h": 190,
+  "w": 171
+ },
+ "silvester/requisiten/huelsenregal": {
+  "h": 284,
+  "w": 232
+ },
+ "silvester/requisiten/luntenrollen": {
+  "h": 260,
+  "w": 284
+ },
+ "silvester/requisiten/pulverfaesser": {
+  "h": 284,
+  "w": 267
+ },
  "vertraege/kunden/cafe": {
   "h": 149,
   "w": 180

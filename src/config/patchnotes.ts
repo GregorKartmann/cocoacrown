@@ -13,6 +13,33 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.20.0',
+    date: '2026-12-08',
+    title: 'Feuerwerk-Werkstatt',
+    items: [
+      {
+        title: 'Silvester-Event vom 27. Dezember bis 6. Januar',
+        text: 'Nach dem Advent öffnet die Feuerwerk-Werkstatt: In Pulvermühle, Raketenwerkstatt und Batterie-Atelier stellst du Funken her. Der Knopf erscheint dann an der Stelle des Adventskalenders.',
+        icon: 'silvester/oberflaeche/werkstatt',
+      },
+      {
+        title: '11 Glücksbringer',
+        text: 'Jeden Tag wartet ein Glücksbringer, vom Glückspfennig bis zum Dreikönigsstern. Sie schalten Helfer und Stationen frei und bringen Funken, Rezeptpunkte und Goldene Bohnen. Verpasste holst du bis zum 6. Januar nach.',
+        icon: 'silvester/gluecksbringer/kleeblatt',
+      },
+      {
+        title: 'Feuerwerksmeisterin und Neujahr',
+        text: 'Am 31. Dezember kommt Stella Funkenflug als legendäre Aufzugs-Managerin. Um Mitternacht gibt es ein Feuerwerk und den Neujahrs-Glücksbringer.',
+        icon: 'silvester/figuren/feuerwerksmeisterin_portrait',
+      },
+      {
+        title: 'Funkenmarkt und Zündautomat',
+        text: 'Für Funken gibt es Goldene Bohnen, Rezeptpunkte und Manager. Der Zündautomat tippt in fünf Stufen von allein auf jede Station.',
+        icon: 'silvester/oberflaeche/zuendautomat',
+      },
+    ],
+  },
+  {
     version: '0.19.0',
     date: '2026-12-08',
     title: 'Holding-Woche',

@@ -27,6 +27,8 @@
  *       next refresh from the server
  *  13 – Geschenke von Freunden (0.18.0): no gift boosts in stock yet; boost
  *       kind "gift" (older versions refuse such a save instead of breaking)
+ *  14 – Feuerwerk-Werkstatt (0.20.0): a fresh Silvester event (decoded with
+ *       defaults; the version keeps older apps from loading such a save)
  *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
  *       (the Meisterbuch opens at once if the lab is complete), records for
  *       crowns, lab and treasury taken from the current game
@@ -40,6 +42,7 @@ export type Migration = (data: Record<string, unknown>) => Record<string, unknow
 export const MIGRATIONS: Record<number, Migration> = {
   11: (d) => ({ ...d, holding: { levels: {}, name: null } }),
   12: (d) => ({ ...d, rewards: { ...((d.rewards as Record<string, unknown> | undefined) ?? {}), giftBoosts: 0 } }),
+  13: (d) => ({ ...d, silvester: {} }),
   1: (d) => {
     const stats = (d.stats ?? {}) as Record<string, unknown>;
     return {

@@ -24,7 +24,9 @@ import { BrandSoldDialog, PrestigeSheet } from './components/PrestigeSheet';
 import { ResearchSheet } from './components/ResearchSheet';
 import { LAB_FLOOR, RESEARCH_BY_ID } from '../config/research';
 import { isMaster, labName } from '../config/master';
-import { WinterButton, WinterSheet } from './components/WinterSheet';
+import { WinterSheet } from './components/WinterSheet';
+import { SeasonButton, SilvesterSheet } from './components/SilvesterSheet';
+import { CHARMS, SILVESTER_SHOP, SILVESTER_STATIONS } from '../config/silvester';
 import { ContractStrip, ContractsSheet } from './components/ContractsSheet';
 import { CONTRACTS, CUSTOMER_BY_ID } from '../config/contracts';
 import { TREASURY_BY_ID } from '../config/treasury';
@@ -44,6 +46,7 @@ type SheetState =
   | { kind: 'prestige'; tab?: 'sale' | 'treasury' | 'filialen' }
   | { kind: 'research' }
   | { kind: 'winter' }
+  | { kind: 'silvester' }
   | { kind: 'contracts' }
   | { kind: 'settings' }
   | { kind: 'friends' };
@@ -336,6 +339,53 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
           audio.play('milestone');
           toast(e.day <= 24 ? `Türchen ${e.day} ist offen!` : `Bonus-Türchen ${e.day} ist offen!`, 'gold');
           break;
+        case 'silvesterTap':
+          if (e.result !== 'nothing') {
+            audio.play('tap');
+            haptic(hap, 6);
+          }
+          break;
+        case 'silvesterUpgrade':
+          audio.play(e.milestone ? 'milestone' : 'upgrade');
+          haptic(hap, e.milestone ? 30 : 10);
+          if (e.milestone) toast(`${SILVESTER_STATIONS[e.station].name}: doppelte Funken!`, 'gold');
+          break;
+        case 'silvesterBuilt':
+          audio.play('unlock');
+          haptic(hap, 40);
+          toast(`Neue Station: ${SILVESTER_STATIONS[e.station].name}!`, 'gold');
+          break;
+        case 'charmOpened':
+          audio.play('golden');
+          haptic(hap, 25);
+          break;
+        case 'charmClaimed': {
+          audio.play('claim');
+          haptic(hap, 30);
+          const c = CHARMS.find((x) => x.day === e.day);
+          if (c) toast(`${c.name}: ${c.title}`, 'gold');
+          setBump((b) => b + 1);
+          break;
+        }
+        case 'sparkBought': {
+          audio.play('claim');
+          haptic(hap, 15);
+          const it = SILVESTER_SHOP.find((x) => x.id === e.id);
+          if (it) toast(`Funkenmarkt: ${it.name}`, 'good');
+          break;
+        }
+        case 'sparks':
+          toast(
+            e.reason === 'daily'
+              ? `Tagesziel: +${formatNumber(e.amount, n, 0)} Funken`
+              : `Feuerwerk-Werkstatt: +${formatNumber(e.amount, n, 0)} Funken, während du weg warst`,
+            'gold',
+          );
+          break;
+        case 'silvesterDay':
+          audio.play('milestone');
+          toast(e.day === 6 ? 'Frohes neues Jahr! Der Neujahrs-Glücksbringer wartet.' : 'Ein neuer Glücksbringer wartet!', 'gold');
+          break;
         case 'fail':
           audio.play('fail');
           haptic(hap, 20);
@@ -437,7 +487,13 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
       <div className="app">
         <div className="world-host" ref={hostRef} data-testid="world" />
         <TopBar onSettings={() => setSheet({ kind: 'settings' })} onStation={openStation} onPrestige={() => setSheet({ kind: 'prestige' })} bump={bump} refEl={topRef} />
-        {winterPos && <WinterButton onOpen={() => setSheet({ kind: 'winter' })} style={{ top: winterPos.top, right: winterPos.right }} />}
+        {winterPos && (
+          <SeasonButton
+            onWinter={() => setSheet({ kind: 'winter' })}
+            onSilvester={() => setSheet({ kind: 'silvester' })}
+            style={{ top: winterPos.top, right: winterPos.right }}
+          />
+        )}
         <div className="bottom-ui" ref={bottomRef}>
           <ContractStrip onOpen={() => setSheet({ kind: 'contracts' })} />
           <QuestCard onFocus={(id) => worldRef.current?.focus(id)} onClaim={() => store.claimQuest()} onOpenGoals={() => setSheet({ kind: 'quests' })} />
@@ -483,6 +539,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         {sheet?.kind === 'contracts' && <ContractsSheet onClose={close} />}
         {sheet?.kind === 'research' && <ResearchSheet onClose={close} />}
         {sheet?.kind === 'winter' && <WinterSheet onClose={close} />}
+        {sheet?.kind === 'silvester' && <SilvesterSheet onClose={close} />}
         {sheet?.kind === 'friends' && <FriendsSheet onClose={close} />}
         {sheet?.kind === 'settings' && (
           <SettingsSheet

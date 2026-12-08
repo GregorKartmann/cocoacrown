@@ -4594,3 +4594,199 @@ button.fil-pin:disabled {
   line-height: 1.2;
   min-height: 40px;
 }
+
+/* Feuerwerk-Werkstatt (0.20.0) */
+.silvester-sheet .w-stars b {
+  color: #f6dc95;
+}
+.sv-sky {
+  position: relative;
+  border-radius: 14px;
+  padding: 14px 10px 12px;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 240, 200, 0.9), transparent 60%),
+    radial-gradient(1.5px 1.5px at 38% 9%, rgba(255, 240, 200, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 64% 22%, rgba(255, 240, 200, 0.9), transparent 60%),
+    radial-gradient(1.5px 1.5px at 86% 12%, rgba(255, 240, 200, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 24% 46%, rgba(255, 240, 200, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 76% 52%, rgba(255, 240, 200, 0.7), transparent 60%),
+    linear-gradient(180deg, #14232b 0%, #1f2f3a 55%, #3a2620 100%);
+  border: 2px solid rgba(200, 150, 62, 0.7);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45);
+}
+.sv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.sv-tile {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.sv-tile > img:first-child {
+  width: 100%;
+  aspect-ratio: 256 / 116;
+  object-fit: contain;
+  pointer-events: none;
+}
+.sv-tile.neujahr {
+  grid-column: span 3;
+}
+.sv-tile.neujahr > img:first-child {
+  width: 66%;
+}
+.sv-tile.available > img:first-child {
+  animation: doorPulse 1.4s ease-in-out infinite;
+}
+.sv-tile:active > img:first-child {
+  transform: scale(0.95);
+}
+.sv-tile-charm {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40%;
+  max-height: 84%;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.sv-tile-date {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  transform: translateX(-50%);
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1.5px solid #8a5f22;
+  background: rgba(42, 23, 18, 0.85);
+  color: #f3e3bd;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sv-tile.available .sv-tile-date,
+.sv-tile.today .sv-tile-date {
+  color: #ffe9a8;
+  border-color: #c8963e;
+}
+.sv-charm-name {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--display);
+  font-weight: 800;
+  color: #8a5f22;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+.sv-dialog {
+  overflow: hidden;
+}
+
+/* fireworks over the Neujahr dialog */
+.fireworks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.fw-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.fw-burst img {
+  position: absolute;
+  left: -45px;
+  top: -45px;
+  width: 90px;
+  height: 90px;
+  object-fit: contain;
+  opacity: 0;
+  animation: fwFlash 1.6s ease-out both;
+}
+.fw-burst i {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  opacity: 0;
+  transform: rotate(var(--a)) translateY(0);
+  animation: fwSpark 1.6s ease-out both;
+}
+.fw-gold i {
+  background: radial-gradient(circle, #fff6d0 0%, #f0c25a 55%, transparent 70%);
+  box-shadow: 0 0 6px #f0c25a;
+}
+.fw-rot i {
+  background: radial-gradient(circle, #ffe0d8 0%, #d8483c 55%, transparent 70%);
+  box-shadow: 0 0 6px #d8483c;
+}
+.fw-petrol i {
+  background: radial-gradient(circle, #e0fff8 0%, #3aa89a 55%, transparent 70%);
+  box-shadow: 0 0 6px #3aa89a;
+}
+.fireworks.loop .fw-burst img,
+.fireworks.loop .fw-burst i {
+  animation-iteration-count: infinite;
+  animation-duration: 3.2s;
+}
+@keyframes fwSpark {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(0) scale(0.6);
+  }
+  8% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(-56px) scale(1);
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-66px) scale(0.4);
+  }
+}
+@keyframes fwFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  12% {
+    opacity: 0.95;
+  }
+  45% {
+    opacity: 0.6;
+    transform: scale(1.15);
+  }
+  50%,
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-burst img,
+  .fw-burst i {
+    animation: none !important;
+    opacity: 0.8;
+  }
+  .fw-burst i {
+    transform: rotate(var(--a)) translateY(-40px);
+  }
+}

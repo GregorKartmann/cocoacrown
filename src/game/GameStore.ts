@@ -15,6 +15,8 @@ import { step } from '../sim/sim';
 import type { BuyMode, GameState, ManagerCategory, Settings, SimEvent, StationId } from '../sim/types';
 import { SaveManager, exportSaveText, importSaveText } from '../save/storage';
 import * as W from '../sim/winter';
+import * as S from '../sim/silvester';
+import type { SilvesterShopItem } from '../config/silvester';
 import * as C from '../sim/contracts';
 import * as T from '../sim/treasury';
 import type { CustomerId } from '../config/contracts';
@@ -54,6 +56,15 @@ export type UiEvent =
   | { type: 'winterBought'; id: ShopItem['id'] }
   | { type: 'winterStars'; amount: number; reason: 'daily' | 'offline' }
   | { type: 'adventDay'; day: number }
+  | { type: 'silvesterBatch'; station: number; sparks: number }
+  | { type: 'silvesterTap'; station: number; result: S.SilvesterTap }
+  | { type: 'silvesterUpgrade'; station: number; milestone: boolean }
+  | { type: 'silvesterBuilt'; station: number }
+  | { type: 'charmOpened'; day: number }
+  | { type: 'charmClaimed'; day: number; managerId: string | null }
+  | { type: 'sparkBought'; id: SilvesterShopItem['id'] }
+  | { type: 'sparks'; amount: number; reason: 'daily' | 'offline' }
+  | { type: 'silvesterDay'; day: number }
   | { type: 'contractsOpen' }
   | { type: 'contractAccepted'; customer: CustomerId }
   | { type: 'contractDelivered'; customer: CustomerId }
@@ -130,6 +141,8 @@ export class GameStore {
   private lastGoalCheck = 0;
   /** Phase of the Advent event on the device's local calendar. */
   advent: W.AdventPhase;
+  /** Phase of the Silvester event (0.20.0). */
+  silvester: S.SilvesterPhase;
 
   constructor(
     state: GameState,
@@ -140,6 +153,8 @@ export class GameStore {
     G.refreshDaily(state, Date.now());
     this.advent = W.adventPhase(eventNow());
     W.syncSeason(state, this.advent);
+    this.silvester = S.silvesterPhase(eventNow());
+    S.syncSilvester(state, this.silvester);
     C.checkContractsOpen(state);
     C.refreshBoard(state);
   }
@@ -152,6 +167,7 @@ export class GameStore {
     const contract = this.state.contracts.active?.status;
     const report = catchUp(this.state, now);
     this.creditWinter(from, now);
+    this.creditSilvester(from, now);
     this.announceContract(contract);
     if (report && report.awaySeconds >= BALANCE.offline.reportThresholdSeconds && report.earned.gt(0)) this.offlineReport = report;
     this.lastPerf = performance.now();
@@ -192,6 +208,7 @@ export class GameStore {
     if (n > 0) {
       this.bumpDaily('activeSeconds', n * dt);
       if (W.eventRunning(this.advent)) this.tickWinter(n * dt);
+      if (S.silvesterRunning(this.silvester)) this.tickSilvester(n * dt);
     }
     if (nowPerf - this.lastGoalCheck > 1000) this.checkGoals(nowPerf);
     this.alpha = this.acc / dt;
@@ -209,6 +226,7 @@ export class GameStore {
     this.announceContract(contract);
     this.refreshAdvent();
     this.creditWinter(from, Date.now());
+    this.creditSilvester(from, Date.now());
     if (G.refreshDaily(this.state, Date.now())) this.emit({ type: 'newDay' });
     this.acc = 0;
     this.lastPerf = performance.now();
@@ -265,6 +283,7 @@ export class GameStore {
     s.settings = { ...this.state.settings };
     this.state = s;
     W.syncSeason(this.state, this.advent);
+    S.syncSilvester(this.state, this.silvester);
     this.saves?.saveSync(this.state);
     this.simEvents = [];
     this.income.reset();
@@ -285,6 +304,7 @@ export class GameStore {
     for (const a of G.claimableAchievements(s)) this.announced.add(a.id);
     G.refreshDaily(s, Date.now());
     W.syncSeason(this.state, this.advent);
+    S.syncSilvester(this.state, this.silvester);
     C.checkContractsOpen(s);
     C.refreshBoard(s);
     this.simEvents = [];
@@ -356,6 +376,7 @@ export class GameStore {
     const settings = this.state.settings;
     this.state = createGame(Date.now(), undefined, settings);
     W.syncSeason(this.state, this.advent);
+    S.syncSilvester(this.state, this.silvester);
     this.saves?.saveSync(this.state);
     this.simEvents = [];
     this.income.reset();
@@ -572,6 +593,12 @@ export class GameStore {
         this.state.winter.earned += stars;
         this.emit({ type: 'winterStars', amount: stars, reason: 'daily' });
       }
+      const sparks = S.dailyGoalSparks(this.state, this.silvester);
+      if (sparks > 0) {
+        this.state.silvester.sparks += sparks;
+        this.state.silvester.earned += sparks;
+        this.emit({ type: 'sparks', amount: sparks, reason: 'daily' });
+      }
       this.persist(false);
     } else this.emit({ type: 'fail' });
     this.notify(true);
@@ -785,8 +812,9 @@ export class GameStore {
 
   /* ---------------- Advent-Event ---------------- */
 
-  /** Re-reads the calendar; starts a new season and announces a new door. */
+  /** Re-reads the calendar; starts a new season and announces a new door (and the Silvester event, 0.20.0). */
   refreshAdvent(): void {
+    this.refreshSilvester();
     const before = this.advent;
     const p = W.adventPhase(eventNow());
     this.advent = p;
@@ -872,6 +900,104 @@ export class GameStore {
     } else this.emit({ type: 'fail' });
     this.notify(true);
     return ok;
+  }
+
+  /* ---------------- Silvester-Event (0.20.0) ---------------- */
+
+  private refreshSilvester(): void {
+    const before = this.silvester;
+    const p = S.silvesterPhase(eventNow());
+    this.silvester = p;
+    const reset = S.syncSilvester(this.state, p);
+    const newDay = p.kind === 'active' && (before.kind !== 'active' || before.day !== p.day);
+    if (!reset && !newDay && before.kind === p.kind) return;
+    if (newDay && p.kind === 'active') this.emit({ type: 'silvesterDay', day: p.day });
+    this.persist(false);
+    this.notify(true);
+  }
+
+  private creditSilvester(from: number, to: number): void {
+    if (!S.silvesterRunning(this.silvester)) return;
+    const off = eventNow() - Date.now();
+    const t = S.creditSilvesterAbsence(this.state, from + off, to + off);
+    if (t.sparks > 0 && (to - from) / 1000 >= BALANCE.offline.reportThresholdSeconds) this.emit({ type: 'sparks', amount: t.sparks, reason: 'offline' });
+  }
+
+  private tickSilvester(seconds: number): void {
+    const t = S.advanceSilvester(this.state, seconds);
+    if (t.sparks <= 0) return;
+    t.batches.forEach((n, station) => {
+      if (n > 0) this.emit({ type: 'silvesterBatch', station, sparks: n * S.batchSparks(this.state, station) });
+    });
+  }
+
+  silvesterTap(station: number): S.SilvesterTap {
+    const r = S.tapStation(this.state, station, this.silvester);
+    this.emit({ type: 'silvesterTap', station, result: r });
+    this.notify(true);
+    return r;
+  }
+
+  silvesterUpgrade(station: number): boolean {
+    const before = this.state.silvester.stations[station]?.level ?? 0;
+    const ok = S.upgradeStation(this.state, station, this.silvester);
+    if (ok) {
+      const after = this.state.silvester.stations[station].level;
+      this.emit({ type: 'silvesterUpgrade', station, milestone: W.nextDoubling(before) <= after });
+      this.persist(false);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
+  silvesterBuild(station: number): boolean {
+    const ok = S.buildStation(this.state, station, this.silvester);
+    if (ok) {
+      this.emit({ type: 'silvesterBuilt', station });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
+  openCharm(day: number): boolean {
+    const ok = S.openCharm(this.state, day, this.silvester);
+    if (ok) {
+      this.emit({ type: 'charmOpened', day });
+      this.persist(false);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
+  claimCharm(day: number): S.CharmPayout | null {
+    const r = S.claimCharm(this.state, day, this.silvester);
+    if (r) {
+      this.emit({ type: 'charmClaimed', day, managerId: r.manager?.id ?? null });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return r;
+  }
+
+  buyIgniter(): boolean {
+    const ok = S.buyIgniter(this.state, this.silvester);
+    if (ok) {
+      this.emit({ type: 'toast', text: `Zündautomat Stufe ${this.state.silvester.igniter}: ${S.igniterTaps(this.state)}× pro Sekunde auf jede Station`, tone: 'gold' });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return ok;
+  }
+
+  buySparks(id: SilvesterShopItem['id']): boolean {
+    const item = S.buySparkItem(this.state, id, this.silvester);
+    if (item) {
+      this.emit({ type: 'sparkBought', id });
+      this.persist(true);
+    } else this.emit({ type: 'fail' });
+    this.notify(true);
+    return !!item;
   }
 
   buyWinter(id: ShopItem['id']): boolean {

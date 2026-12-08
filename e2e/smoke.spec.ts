@@ -251,6 +251,77 @@ test('Advent: Vorschau im November, Türchen nach Gerätedatum, Stand übersteht
   expect(errors).toEqual([]);
 });
 
+test('Silvester: Feuerwerk-Werkstatt ab 27.12., Glücksbringer über den Jahreswechsel, Neujahrs-Feuerwerk', async ({ page }) => {
+  test.setTimeout(150_000); // five page loads with all graphics
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  type W = { __cc: { store: { state: { silvester: { sparks: number; claimed: number[]; season: number; igniter: number } }; notify(f: boolean): void } } };
+  // 26 December: still the Advent button
+  await page.goto('/?debug=1&advent=2026-12-26');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await expect(page.getByTestId('winter-btn')).toBeVisible();
+  await expect(page.getByTestId('silvester-btn')).toHaveCount(0);
+
+  // 31 December: five charms wait
+  await page.goto('/?debug=1&advent=2026-12-31T22:00');
+  await expect(page.getByTestId('silvester-btn')).toContainText('5');
+  await expect(page.getByTestId('winter-btn')).toHaveCount(0);
+  await page.getByTestId('silvester-btn').click();
+  await expect(page.getByTestId('svtab-gluecksbringer')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(/bis Mitternacht/)).toBeVisible();
+  for (const d of [1, 2, 3, 4, 5]) {
+    await page.getByTestId(`charm-${d}`).click();
+    await page.getByTestId('charm-claim').click();
+    await page.getByTestId('charm-close').click();
+  }
+  await expect(page.getByTestId('charm-6')).toHaveClass(/locked/);
+  await page.getByTestId('svtab-werkstatt').click();
+  await expect(page.getByTestId('sv-0')).toContainText('Helfer mahlt');
+  await page.evaluate(() => {
+    const st = (window as unknown as W).__cc.store;
+    st.state.silvester.sparks += 5_000;
+    st.notify(true);
+  });
+  await page.getByTestId('sv-build-1').click();
+  await expect(page.getByTestId('sv-1')).toContainText('Stufe');
+
+  // 1 January (the next calendar year): same season, Neujahr with fireworks
+  await page.goto('/?debug=1&advent=2027-01-01T00:10');
+  await expect(page.getByTestId('silvester-btn')).toContainText('1');
+  await page.getByTestId('silvester-btn').click();
+  await page.getByTestId('charm-6').click();
+  await page.getByTestId('charm-claim').click();
+  await expect(page.getByTestId('fireworks')).toBeVisible();
+  await expect(page.getByTestId('charm-close')).toContainText('Prosit Neujahr');
+  await page.getByTestId('charm-close').click();
+  const sv = await page.evaluate(() => (window as unknown as W).__cc.store.state.silvester);
+  expect(sv.claimed).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(sv.season).toBe(2026);
+
+  // Funkenmarkt: the Zündautomat
+  await page.evaluate(() => {
+    const st = (window as unknown as W).__cc.store;
+    st.state.silvester.sparks = 100_000;
+    st.notify(true);
+  });
+  await page.getByTestId('svtab-markt').click();
+  await expect(page.getByTestId('shop-igniter')).toContainText('Stufe 0/5');
+  await page.getByTestId('buy-igniter').click();
+  await expect(page.getByTestId('shop-igniter')).toContainText('Stufe 1/5');
+  await page.getByTestId('svtab-werkstatt').click();
+  await expect(page.getByTestId('sv-igniter-0')).toContainText('1×/s');
+
+  // 8 January: over, button still there until the 10th, then gone
+  await page.goto('/?debug=1&advent=2027-01-08');
+  await page.getByTestId('silvester-btn').click();
+  await expect(page.getByText('Das Silvester-Event ist vorbei').first()).toBeVisible();
+  await page.goto('/?debug=1&advent=2027-01-11');
+  await expect(page.getByTestId('money')).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('silvester-btn')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('Lieferverträge und Schatzkammer: annehmen, liefern, abholen, Bonus kaufen', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -849,16 +920,17 @@ test('Patch Notes: nicht für neue Spieler, einmal nach einem Update, jederzeit 
   const version = await page.evaluate(() => localStorage.getItem('cocoa-crown:patchnotes'));
   expect(version).toMatch(/^\d+\.\d+\.\d+$/);
 
-  // the device last showed 0.16.3: after the update it explains what came since
-  await page.evaluate(() => localStorage.setItem('cocoa-crown:patchnotes', '0.16.3'));
+  // the device last showed 0.18.0: after the update it explains what came since (at most three versions)
+  await page.evaluate(() => localStorage.setItem('cocoa-crown:patchnotes', '0.18.0'));
   await page.reload();
   await expect(page.getByTestId('money')).toBeVisible();
   if (await page.getByTestId('offline-dialog').isVisible()) await page.getByTestId('collect').click();
   const dlg = page.getByTestId('patch-notes');
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText(`Neu in Version ${version}`);
-  await expect(page.getByTestId('patch-0.17.0')).toContainText('Datenschutz');
-  await expect(page.getByTestId('patch-0.16.3')).toHaveCount(0);
+  await expect(page.getByTestId('patch-0.20.0')).toContainText('Feuerwerk-Werkstatt');
+  await expect(page.getByTestId('patch-0.19.0')).toContainText('Holding-Woche');
+  await expect(page.getByTestId('patch-0.18.0')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/patch-notes.png' });
   await page.getByTestId('patch-notes-close').click();
   await expect(dlg).toHaveCount(0);

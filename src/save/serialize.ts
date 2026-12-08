@@ -4,7 +4,7 @@ import { D, deser, ser } from '../core/num';
 import { SAVE_VERSION, defaultFilialen, defaultRecords, defaultSettings } from '../sim/init';
 import { MASTER_IDS, type MasterId } from '../config/master';
 import { CITIES, STAR_BONUSES, type CityId } from '../config/filialen';
-import type { BuyMode, CitySave, ContractOffer, ContractsState, FilialenState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, ResearchState, StationId, VanPhase, WinterState } from '../sim/types';
+import type { BuyMode, CitySave, ContractOffer, ContractsState, FilialenState, GameState, LiftPhase, Manager, ManagerBonus, ManagerCategory, Records, ResearchState, SilvesterState, StationId, VanPhase, WinterState } from '../sim/types';
 import { migrate } from './migrations';
 import { RESEARCH_BY_ID, RESEARCH_IDS, type ResearchId } from '../config/research';
 import { defaultResearch } from '../sim/research';
@@ -16,6 +16,8 @@ import { TREASURY_BY_ID, TREASURY_IDS, type TreasuryId } from '../config/treasur
 import type { GoalReward } from '../config/goals';
 import { defaultContracts } from '../sim/contracts';
 import { freshWinter } from '../sim/winter';
+import { freshSilvester } from '../sim/silvester';
+import { IGNITER, SILVESTER_DAYS, SILVESTER_SHOP } from '../config/silvester';
 
 const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
 function strList(v: unknown): string[] {
@@ -93,6 +95,14 @@ export function toPlain(s: GameState): Record<string, unknown> {
       claimed: [...s.winter.claimed],
       shop: { ...s.winter.shop },
       shopDay: { ...s.winter.shopDay },
+    },
+    silvester: {
+      ...s.silvester,
+      stations: s.silvester.stations.map((f) => ({ ...f })),
+      opened: [...s.silvester.opened],
+      claimed: [...s.silvester.claimed],
+      shop: { ...s.silvester.shop },
+      shopDay: { ...s.silvester.shopDay },
     },
   };
 }
@@ -279,6 +289,7 @@ export function fromPlain(o: Obj): GameState {
   const dailyRaw = obj(o.daily ?? {}, 'daily');
   const research = obj(o.research ?? {}, 'research');
   const winterRaw = obj(o.winter ?? {}, 'winter');
+  const silvesterRaw = obj(o.silvester ?? {}, 'silvester');
   const ranks = decodeRanks(research.ranks);
   const goldenActive = golden.active === null || golden.active === undefined ? null : obj(golden.active, 'golden.active');
   const settings = obj(o.settings ?? defaultSettings(), 'settings');
@@ -372,6 +383,7 @@ export function fromPlain(o: Obj): GameState {
       streakHireGiven: dailyRaw.streakHireGiven === true,
     },
     winter: decodeWinter(winterRaw),
+    silvester: decodeSilvester(silvesterRaw),
     contracts: decodeContracts(o.contracts),
     holding: decodeHolding(o.holding),
     rng: int(o.rng, 'rng', 0, 4294967295) >>> 0,
@@ -563,11 +575,48 @@ function decodeTreasury(v: unknown): Partial<Record<TreasuryId, number>> {
   return out;
 }
 
-function dayList(v: unknown): number[] {
+function dayList(v: unknown, last = LAST_DOOR): number[] {
   const out: number[] = [];
   if (!Array.isArray(v)) return out;
-  for (const x of v) if (Number.isInteger(x) && x >= 1 && x <= LAST_DOOR && !out.includes(x)) out.push(x);
+  for (const x of v) if (Number.isInteger(x) && x >= 1 && x <= last && !out.includes(x)) out.push(x);
   return out;
+}
+
+/** Feuerwerk-Werkstatt (0.20.0); anything missing starts fresh. */
+function decodeSilvester(w: Obj): SilvesterState {
+  const fresh = freshSilvester(0);
+  const raw = Array.isArray(w.stations) ? w.stations : [];
+  const stations = fresh.stations.map((def, i) => {
+    const f = raw[i] && typeof raw[i] === 'object' ? (raw[i] as Obj) : {};
+    return {
+      built: i === 0 ? true : f.built === true,
+      level: f.level === undefined ? def.level : int(f.level, 'silvester.level', 1, 10000),
+      progress: f.progress === undefined ? 0 : num(f.progress, 'silvester.progress', 0, 1),
+      running: f.running === true,
+    };
+  });
+  const shopRaw = w.shop && typeof w.shop === 'object' && !Array.isArray(w.shop) ? (w.shop as Obj) : {};
+  const dayRaw = w.shopDay && typeof w.shopDay === 'object' && !Array.isArray(w.shopDay) ? (w.shopDay as Obj) : {};
+  const shop: Record<string, number> = {};
+  const shopDay: Record<string, number> = {};
+  for (const item of SILVESTER_SHOP) {
+    if (shopRaw[item.id] !== undefined) shop[item.id] = int(shopRaw[item.id], 'silvester.shop', 0, item.max);
+    if (dayRaw[item.id] !== undefined) shopDay[item.id] = int(dayRaw[item.id], 'silvester.shopDay', 0, SILVESTER_DAYS);
+  }
+  const claimed = dayList(w.claimed, SILVESTER_DAYS);
+  const opened = dayList(w.opened, SILVESTER_DAYS);
+  for (const d of claimed) if (!opened.includes(d)) opened.push(d);
+  return {
+    season: w.season === undefined ? 0 : int(w.season, 'silvester.season', 0, 9999),
+    sparks: w.sparks === undefined ? 0 : num(w.sparks, 'silvester.sparks', 0, 1e300),
+    earned: w.earned === undefined ? 0 : num(w.earned, 'silvester.earned', 0, 1e300),
+    stations,
+    opened,
+    claimed,
+    shop,
+    shopDay,
+    igniter: w.igniter === undefined ? 0 : int(w.igniter, 'silvester.igniter', 0, IGNITER.prices.length),
+  };
 }
 
 function decodeWinter(w: Obj): WinterState {
