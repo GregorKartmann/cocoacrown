@@ -2,8 +2,10 @@
  * Hafen-Kontor (0.21.0): the second works. A warehouse at the harbour takes in
  * raw cocoa from the ships, cleans, sorts, stores and blends it on five floors;
  * a winch hauls the goods down and freight trains take them to the
- * Manufaktur. Every delivery pays money and counts towards the Rohstoffbonus,
- * which raises the Manufaktur's production.
+ * Manufaktur. Every delivery pays Taler into the Kontor-Kasse (the Kontor's
+ * own currency for its upgrades, floors and managers, 0.21.1), money for the
+ * player (Taler × crown bonus) and counts towards the Rohstoffbonus, which
+ * raises the Manufaktur's production.
  *
  * Opens after the first brand sale and starts over with every sale and in
  * every new city, like the Manufaktur; its managers are its own and stay.
@@ -13,12 +15,14 @@
 import { BALANCE, type FloorDef, type LiftConfig, type ShippingConfig } from './balance';
 
 /**
- * Balancing (0.21.0, bot campaigns of run 2 with 7 crowns, two hours): a
- * player who gives the Kontor 10–25 % of the income reaches floor 2 after
- * 7–10 min, floor 3 after 16–21, floor 4 after 25–58, floor 5 after 65–80;
- * the Kontor brings 8–10 % of the income, the Rohstoffbonus reaches level 7
- * (+105 %), and the run earns about 35–40 % more than without the Kontor.
- * The 5th Manufaktur floor comes as early as without it.
+ * Balancing (0.21.1): the Kontor pays for itself in Taler (Kontor-Kasse), so
+ * its pace is the same in every run, however rich the Manufaktur is. A bot
+ * that spends every Taler (deciding every 2 or every 15 seconds) builds
+ * floor 2 after 8–15 min, floor 3 after 18–26, floor 4 after 38–43 and
+ * floor 5 after 72–74 min; with the Rohstoffbonus below it reaches +60 %
+ * after about half an hour and +105 % (level 7) after about two hours.
+ * 0.21.0 charged the Manufaktur's money: in later runs, with far more
+ * money, the Kontor cost nothing and reached +120 % within minutes.
  */
 export const KONTOR_FLOORS: FloorDef[] = [
   { id: 'anlandung', product: 'Rohkakao-Sack', productPlural: 'Rohkakao-Säcke', machine: 'Dampfkran', unitValue: 8, baseUnits: 3, baseCycle: 4, unlockCost: 0, baseCost: 60, costGrowth: 1.15 },
@@ -34,7 +38,7 @@ export const KONTOR_LIFT: LiftConfig = { ...BALANCE.lift, baseCapacity: 80, base
 /** Güterzug: the Manufaktur's vans as trains (up to five), bigger loads, a slower round trip. */
 export const KONTOR_SHIPPING: ShippingConfig = { ...BALANCE.shipping, baseCapacity: 112, roundTrip: 8, baseCost: 100 };
 
-/** Hiring Kontor managers: own count and prices (the Kontor opens with a run's money). */
+/** Hiring Kontor managers: own count and prices, in Taler (the first after about 3 minutes). */
 export const KONTOR_HIRE = {
   baseCost: { floor: 2_000, lift: 5_000, ship: 6_000 },
   growth: BALANCE.managers.hireCostGrowth,
@@ -49,7 +53,7 @@ export const KONTOR_UNLOCK_RUNS = 1;
  * yield of every Manufaktur floor (additive: level 4 = +60 %).
  */
 export const ROHSTOFF = {
-  firstAt: 4_000,
+  firstAt: 15_000,
   /** Each level needs this many times the delivery of the one before. */
   step: 10,
   perLevel: 0.15,

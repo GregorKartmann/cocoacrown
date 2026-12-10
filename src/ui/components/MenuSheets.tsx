@@ -6,7 +6,7 @@ import { canVibrate, isIos } from '../../audio/audio';
 import { RESEARCH } from '../../config/research';
 import { ACHIEVEMENTS } from '../../config/goals';
 import { R } from '../../sim/research';
-import { formatDuration, formatMoney, formatMultiplier, formatNumber, formatRate } from '../../core/format';
+import { formatDuration, formatMoney, formatMultiplier, formatNumber, formatRate, unitOf } from '../../core/format';
 import { quoteUpgrade } from '../../sim/actions';
 import { analyzeFlow, crownFactor, floorStats, liftStats, prestigeUnlocked, shipStats } from '../../sim/formulas';
 import type { StationId } from '../../sim/types';
@@ -22,22 +22,23 @@ export function OverviewSheet({ onClose, onStation }: { onClose: () => void; onS
   // the works on screen (0.21.0: also the Hafen-Kontor)
   const s = store.view;
   const kontor = store.shownWerk === 'kontor';
+  const U = unitOf(kontor);
   const n = s.settings.notation;
   const flow = analyzeFlow(s);
   const mode = s.settings.buyMode;
   const items: { id: StationId; level: number; rate: string; hasMgr: boolean; hot: boolean }[] = [];
   s.floors.forEach((f, i) => {
     if (!f.unlocked) return;
-    items.push({ id: `f${i}` as StationId, level: f.level, rate: formatRate(floorStats(s, i).rate, n), hasMgr: !!f.managerId, hot: flow.bottleneck === 'production' });
+    items.push({ id: `f${i}` as StationId, level: f.level, rate: formatRate(floorStats(s, i).rate, n, U), hasMgr: !!f.managerId, hot: flow.bottleneck === 'production' });
   });
-  items.push({ id: 'lift', level: s.lift.level, rate: formatRate(liftStats(s).rate, n), hasMgr: !!s.lift.managerId, hot: flow.bottleneck === 'lift' });
-  items.push({ id: 'ship', level: s.ship.level, rate: formatRate(shipStats(s).rate, n), hasMgr: !!s.ship.managerId, hot: flow.bottleneck === 'ship' });
+  items.push({ id: 'lift', level: s.lift.level, rate: formatRate(liftStats(s).rate, n, U), hasMgr: !!s.lift.managerId, hot: flow.bottleneck === 'lift' });
+  items.push({ id: 'ship', level: s.ship.level, rate: formatRate(shipStats(s).rate, n, U), hasMgr: !!s.ship.managerId, hot: flow.bottleneck === 'ship' });
   return (
     <Sheet title={kontor ? 'Kontor-Übersicht' : 'Werksübersicht'} sub="Alle Stationen auf einen Blick" icon={<IconFactory size={40} />} onClose={onClose}>
       <p className="flavor">
         {kontor ? 'Das Kontor liefert so viel wie die langsamste Stufe' : 'Dein Einkommen ist so hoch wie die langsamste Stufe'}: Produktion{' '}
-        {formatRate(flow.production.mul(flow.priceFactor), n)}, {kontor ? 'Winde' : 'Aufzug'} {formatRate(flow.lift.mul(flow.priceFactor), n)}, {kontor ? 'Güterzug' : 'Versand'}{' '}
-        {formatRate(flow.ship.mul(flow.priceFactor), n)}.
+        {formatRate(flow.production.mul(flow.priceFactor), n, U)}, {kontor ? 'Winde' : 'Aufzug'} {formatRate(flow.lift.mul(flow.priceFactor), n, U)}, {kontor ? 'Güterzug' : 'Versand'}{' '}
+        {formatRate(flow.ship.mul(flow.priceFactor), n, U)}.
         {flow.priceFactor !== 1 && ` Verkaufspreis ×${formatNumber(flow.priceFactor, n, 2)}.`}
       </p>
       <div className="buy-modes">
@@ -59,7 +60,7 @@ export function OverviewSheet({ onClose, onStation }: { onClose: () => void; onS
             </div>
             <button className="btn mint small" disabled={!q.affordable} onClick={() => store.buy(it.id, mode)}>
               +{q.levels}
-              <span className="sub">{formatMoney(q.cost, n)}</span>
+              <span className="sub">{formatMoney(q.cost, n, U)}</span>
             </button>
           </div>
         );

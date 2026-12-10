@@ -13,6 +13,23 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.21.1',
+    date: '2026-12-10',
+    title: 'Die Kontor-Kasse',
+    items: [
+      {
+        title: 'Das Kontor zahlt mit Talern',
+        text: 'Upgrades, Etagen und Manager im Hafen-Kontor kosten jetzt Taler aus der Kontor-Kasse, die nur die Güterzüge füllen. Das Geld der Manufaktur bleibt dafür unangetastet. Jede Ladung bringt außerdem weiter Geld für die Manufaktur, mit deinem Kronenbonus.',
+        icon: 'kontor/oberflaeche/kontor',
+      },
+      {
+        title: 'Rohstoffbonus im neuen Tempo',
+        text: 'Bisher war das Kontor in späteren Durchläufen fast geschenkt. Jetzt geht es für alle gleich schnell: etwa +60 % nach einer halben Stunde, +105 % nach rund zwei Stunden. Was du schon gebaut hast, bleibt bis zum nächsten Markenverkauf.',
+        icon: 'kontor/oberflaeche/rohstoffbonus',
+      },
+    ],
+  },
+  {
     version: '0.21.0',
     date: '2026-12-10',
     title: 'Das Hafen-Kontor',

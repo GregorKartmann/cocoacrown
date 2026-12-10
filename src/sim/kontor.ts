@@ -3,9 +3,10 @@
  * Rohstoffbonus. See config/kontor.ts for the idea and the numbers.
  *
  * The Kontor runs on the Manufaktur's engine: `kontorView(s)` is the game
- * state with floors, lift, ship and managers swapped for the Kontor's own
- * (reads and writes of those go to `s.kontor`, everything else – money,
- * boosts, statistics – to `s`). Formulas, sim and actions look at
+ * state with floors, lift, ship, managers and money swapped for the Kontor's
+ * own (reads and writes of those go to `s.kontor`; its money is the
+ * Kontor-Kasse in Taler since 0.21.1), everything else – boosts,
+ * statistics, rewards – to `s`. Formulas, sim and actions look at
  * `s.werk === 'kontor'` where the Kontor differs: its own numbers, no
  * Manufaktur-only bonuses (lab, cities, treasury), no contracts or records.
  */
@@ -15,9 +16,18 @@ import { D, Decimal } from '../core/num';
 import type { FloorState, GameState, KontorState, Manager } from './types';
 
 const VIEW_KEYS = new Set<PropertyKey>(['floors', 'lift', 'ship', 'managers', 'hires', 'nextManagerId']);
+/** Keys of the view that read another key of the Kontor: its money is the Kontor-Kasse (0.21.1). */
+const RENAMED: Record<PropertyKey, string> = { money: 'taler' };
 
 export function isKontor(s: GameState): boolean {
   return s.werk === 'kontor';
+}
+
+const BASE = Symbol('base');
+
+/** The game state behind a Kontor view (the state itself otherwise). */
+export function baseState(s: GameState): GameState {
+  return (s as unknown as Record<symbol, GameState | undefined>)[BASE] ?? s;
 }
 
 /** The game state as the Kontor's engine sees it (a live view, not a copy). */
@@ -26,12 +36,15 @@ export function kontorView(s: GameState): GameState {
   return new Proxy(s, {
     get(target, key) {
       if (key === 'werk') return 'kontor';
+      if (key === BASE) return target;
       if (VIEW_KEYS.has(key)) return (target.kontor as unknown as Record<PropertyKey, unknown>)[key];
+      if (key in RENAMED) return (target.kontor as unknown as Record<PropertyKey, unknown>)[RENAMED[key]];
       return (target as unknown as Record<PropertyKey, unknown>)[key];
     },
     set(target, key, value) {
-      if (key === 'werk') return true;
+      if (key === 'werk' || key === BASE) return true;
       if (VIEW_KEYS.has(key)) (target.kontor as unknown as Record<PropertyKey, unknown>)[key] = value;
+      else if (key in RENAMED) (target.kontor as unknown as Record<PropertyKey, unknown>)[RENAMED[key]] = value;
       else (target as unknown as Record<PropertyKey, unknown>)[key] = value;
       return true;
     },
@@ -65,6 +78,7 @@ export function freshKontor(managers: Manager[] = [], hires = { floor: 0, lift: 
     nextManagerId,
     delivered: D(0),
     earned: D(0),
+    taler: D(0),
   };
 }
 
@@ -135,11 +149,19 @@ export function rohstoffProgress(s: GameState): number {
   return Math.max(0, Math.min(1, (at - from) / (to - from)));
 }
 
-/** A train's cargo arrived at the Manufaktur. */
-export function noteDelivery(s: GameState, goods: Decimal, money: Decimal): void {
-  const k = s.kontor;
+/**
+ * A train's cargo arrived at the Manufaktur: the Taler go to the Kontor-Kasse,
+ * the money (Taler × crown bonus) to the player, the goods count for the
+ * Rohstoffbonus. `s` may be the Kontor's view or the state.
+ */
+export function noteDelivery(s: GameState, goods: Decimal, taler: Decimal, money: Decimal): void {
+  const b = baseState(s);
+  const k = b.kontor;
+  k.taler = k.taler.add(taler);
   k.delivered = k.delivered.add(goods);
   k.earned = k.earned.add(money);
+  b.money = b.money.add(money);
+  b.stats.totalEarned = b.stats.totalEarned.add(money);
   const level = rohstoffLevelFor(k.delivered);
-  if (level > s.kontorInfo.bestLevel) s.kontorInfo.bestLevel = level;
+  if (level > b.kontorInfo.bestLevel) b.kontorInfo.bestLevel = level;
 }

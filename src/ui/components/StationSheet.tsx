@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { BALANCE, type FloorDef, type LogisticsMilestone, type Milestone } from '../../config/balance';
 import { BONUS_INFO, FLOOR_FLAVOR, bonusTitle } from '../../config/content';
-import { formatMoney, formatMultiplier, formatNumber, formatRate } from '../../core/format';
+import { formatMoney, formatMultiplier, formatNumber, formatRate, unitOf } from '../../core/format';
 import { quoteUpgrade } from '../../sim/actions';
 import { currentCity } from '../../config/filialen';
 import { analyzeFlow, crownsAvailable, crownsMissingFor, earningsToCrowns, floorIndex, floorStatsAt, floorUnlockCost, liftConfig, liftStatsAt, managerOf, nextFloorMilestone, nextLogisticsMilestone, previousMilestoneLevel, shipConfig, shipStatsAt, oberhausFactor, werkFloors } from '../../sim/formulas';
@@ -49,6 +49,7 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
   // the works on screen: the Manufaktur, or the Hafen-Kontor's view of the state (0.21.0)
   const s = store.view;
   const kontor = store.shownWerk === 'kontor';
+  const U = unitOf(kontor);
   const n = s.settings.notation;
   const mode = s.settings.buyMode;
   const q = quoteUpgrade(s, id, mode);
@@ -77,11 +78,11 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
       : 'Fährt nach oben, lädt Etage für Etage und kehrt um, sobald er voll ist. Mehr Etagen bedeuten längere Fahrten.';
     rows = (
       <>
-        <Row k="Ladung pro Fahrt" now={formatMoney(a.capacity, n)} next={formatMoney(b.capacity, n)} />
+        <Row k="Ladung pro Fahrt" now={formatMoney(a.capacity, n, U)} next={formatMoney(b.capacity, n, U)} />
         <Row k="Fahrzeit bis oben" now={`${formatNumber(a.tripTime, n, 1)} s`} next={`${formatNumber(b.tripTime, n, 1)} s`} />
         {oberhausFactor(s) > 1 && <Row k="Oberhaus-Ausbau" now={formatMultiplier(oberhausFactor(s))} />}
-        <Row k="Transportleistung" now={formatRate(a.rate, n)} next={formatRate(b.rate, n)} />
-        <Row k={kontor ? 'Verladehalle' : 'Versandlager'} now={formatMoney(a.depotCap, n)} next={formatMoney(b.depotCap, n)} />
+        <Row k="Transportleistung" now={formatRate(a.rate, n, U)} next={formatRate(b.rate, n, U)} />
+        <Row k={kontor ? 'Verladehalle' : 'Versandlager'} now={formatMoney(a.depotCap, n, U)} next={formatMoney(b.depotCap, n, U)} />
       </>
     );
     ms = { next: nextLogisticsMilestone(level, liftConfig(s).milestones), prev: previousMilestoneLevel(level, liftConfig(s).milestones), kind: 'lift' };
@@ -99,9 +100,9 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
     rows = (
       <>
         <Row k={kontor ? 'Züge' : 'Lieferwagen'} now={`${a.vans}`} next={`${b.vans}`} />
-        <Row k="Ladung pro Runde" now={formatMoney(a.capacity, n)} next={formatMoney(b.capacity, n)} />
+        <Row k="Ladung pro Runde" now={formatMoney(a.capacity, n, U)} next={formatMoney(b.capacity, n, U)} />
         <Row k="Rundfahrt" now={`${formatNumber(a.roundTrip, n, 1)} s`} next={`${formatNumber(b.roundTrip, n, 1)} s`} />
-        <Row k="Verkaufsleistung" now={formatRate(a.rate, n)} next={formatRate(b.rate, n)} />
+        <Row k="Verkaufsleistung" now={formatRate(a.rate, n, U)} next={formatRate(b.rate, n, U)} />
         {a.priceFactor !== 1 && <Row k="Verkaufspreis" now={formatMultiplier(a.priceFactor)} />}
         {oberhausFactor(s) > 1 && <Row k="Oberhaus-Ausbau" now={formatMultiplier(oberhausFactor(s))} />}
       </>
@@ -124,10 +125,10 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
       <>
         <Row k="Menge pro Zyklus" now={`${formatNumber(a.unitsPerCycle, n, 0)} Stk.`} next={`${formatNumber(b.unitsPerCycle, n, 0)} Stk.`} />
         <Row k="Zykluszeit" now={`${formatNumber(a.cycle, n, 2)} s`} next={`${formatNumber(b.cycle, n, 2)} s`} />
-        <Row k="Wert pro Stück" now={formatMoney(def.unitValue, n)} />
-        <Row k="Wert pro Charge" now={formatMoney(a.batch, n)} next={formatMoney(b.batch, n)} />
-        <Row k="Produktion" now={formatRate(a.rate, n)} next={formatRate(b.rate, n)} />
-        <Row k="Zwischenlager" now={formatMoney(a.bufferCap, n)} next={formatMoney(b.bufferCap, n)} />
+        <Row k="Wert pro Stück" now={formatMoney(def.unitValue, n, U)} />
+        <Row k="Wert pro Charge" now={formatMoney(a.batch, n, U)} next={formatMoney(b.batch, n, U)} />
+        <Row k="Produktion" now={formatRate(a.rate, n, U)} next={formatRate(b.rate, n, U)} />
+        <Row k="Zwischenlager" now={formatMoney(a.bufferCap, n, U)} next={formatMoney(b.bufferCap, n, U)} />
         <Row k="Arbeiter" now={`${a.workers}`} next={`${b.workers}`} />
         {raw > 0 && <Row k="Rohstoffbonus (Kontor)" now={formatMultiplier(raw)} />}
       </>
@@ -176,9 +177,9 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
       </div>
       <button className="btn mint block buy-btn" disabled={!q.affordable || q.atMax} onClick={() => store.buy(id, mode)} data-testid="buy">
         {!q.atMax && <IconUpgrade size={20} />} {q.atMax ? 'Maximales Level' : `Verbessern +${levels} Level`}
-        {!q.atMax && <span className="sub">{formatMoney(q.cost, n)}</span>}
+        {!q.atMax && <span className="sub">{formatMoney(q.cost, n, U)}</span>}
       </button>
-      {missing && !q.atMax && <div className="missing">Es fehlen noch {formatMoney(missing, n)}.</div>}
+      {missing && !q.atMax && <div className="missing">Es fehlen noch {formatMoney(missing, n, U)}.</div>}
 
       <div className="section-title">Manager</div>
       {m && r ? (
@@ -219,6 +220,7 @@ export function UnlockSheet({ floor, onClose }: { floor: number; onClose: () => 
   const store = useStore();
   const s = store.view;
   const kontor = store.shownWerk === 'kontor';
+  const U = unitOf(kontor);
   const n = s.settings.notation;
   const def = werkFloors(s)[floor] as FloorDef | undefined;
   if (!def || !s.floors[floor] || s.floors[floor].unlocked) return null;
@@ -232,8 +234,8 @@ export function UnlockSheet({ floor, onClose }: { floor: number; onClose: () => 
       <p className="flavor">{kontor ? KONTOR_FLAVOR[floor] : FLOOR_FLAVOR[floor]}</p>
       <table className="stats">
         <tbody>
-          <Row k="Wert pro Stück" now={formatMoney(def.unitValue, n)} />
-          <Row k="Produktion auf Level 1" now={formatRate(st.rate, n)} />
+          <Row k="Wert pro Stück" now={formatMoney(def.unitValue, n, U)} />
+          <Row k="Produktion auf Level 1" now={formatRate(st.rate, n, U)} />
           <Row k="Zykluszeit" now={`${def.baseCycle} s`} />
         </tbody>
       </table>
@@ -267,9 +269,9 @@ export function UnlockSheet({ floor, onClose }: { floor: number; onClose: () => 
         data-testid="unlock"
       >
         {!can && <IconLock size={18} />} Etage bauen
-        <span className="sub">{formatMoney(cost, n)}</span>
+        <span className="sub">{formatMoney(cost, n, U)}</span>
       </button>
-      {s.money.lt(cost) && <div className="missing">Es fehlen noch {formatMoney(cost.sub(s.money), n)}.</div>}
+      {s.money.lt(cost) && <div className="missing">Es fehlen noch {formatMoney(cost.sub(s.money), n, U)}.</div>}
     </Sheet>
   );
 }

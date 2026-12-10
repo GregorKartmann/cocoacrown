@@ -74,12 +74,18 @@ export function formatNumber(value: DecimalLike, notation: Notation = 'short', s
   return `${trimZeros(shown.toFixed(digits).replace('.', ','))} ${suffix}`;
 }
 
-export function formatMoney(value: DecimalLike, notation: Notation = 'short'): string {
-  return `${formatNumber(value, notation, 0)} €`;
+/** `unit`: '€', or 'Taler' for the Hafen-Kontor's Kontor-Kasse (0.21.1). */
+export function formatMoney(value: DecimalLike, notation: Notation = 'short', unit = '€'): string {
+  return `${formatNumber(value, notation, 0)} ${unit}`;
 }
 
-export function formatRate(value: DecimalLike, notation: Notation = 'short'): string {
-  return `${formatNumber(value, notation, 1)} €/s`;
+export function formatRate(value: DecimalLike, notation: Notation = 'short', unit = '€'): string {
+  return `${formatNumber(value, notation, 1)} ${unit}/s`;
+}
+
+/** Currency of the works on screen: the Kontor pays in Taler. */
+export function unitOf(kontor: boolean): string {
+  return kontor ? 'Taler' : '€';
 }
 
 export function formatDuration(seconds: number): string {

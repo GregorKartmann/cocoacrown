@@ -105,6 +105,11 @@ export class World {
   private art: WerkArt = MANUFAKTUR_ART;
   private fxApi!: Fx;
 
+  /** Currency of the works on screen: Taler in the Hafen-Kontor (0.21.1). */
+  private unit(): string {
+    return this.art.id === 'kontor' ? 'Taler' : '€';
+  }
+
   /** State of the works on screen (the Kontor's view of it in the Hafen-Kontor). */
   private ws(): GameState {
     return this.store.view;
@@ -500,7 +505,7 @@ export class World {
       switch (e.type) {
         case 'batch': {
           const fv = this.floors[e.floor];
-          if (fv?.visible) fv.onBatch(`+${formatMoney(e.value, notation)}`);
+          if (fv?.visible) fv.onBatch(`+${formatMoney(e.value, notation, this.unit())}`);
           this.ui.feedback('batch');
           break;
         }
@@ -514,7 +519,7 @@ export class World {
           // vans leave the tower to the left: start the money trail at the tower's left edge
           const sx = Math.max(26, p.x - 30);
           const sy = Math.max(60, Math.min(this.viewH() - 60, p.y));
-          if (p.y > 0 && p.y < this.viewH()) this.screenFloaters.spawn(sx + 40, sy - 20, `+${formatMoney(e.value, notation)}`, P.brassLight, 17, 1.4);
+          if (p.y > 0 && p.y < this.viewH()) this.screenFloaters.spawn(sx + 40, sy - 20, `+${formatMoney(e.value, notation, this.unit())}`, P.brassLight, 17, 1.4);
           const a = this.ui.moneyAnchor();
           if (a) {
             const n = Math.min(6, 2 + Math.floor(Math.log10(Math.max(1, e.value.toNumber())) / 2));
@@ -550,7 +555,7 @@ export class World {
         running: f.running,
         stalled: f.stalled,
         bufferFill: ratio(f.buffer, st.bufferCap),
-        bufferLabel: formatMoney(f.buffer, notation),
+        bufferLabel: formatMoney(f.buffer, notation, this.unit()),
         showHint: !f.managerId && !f.running,
       });
       fv.slot.setManager(m, m ? BALANCE.managers.rarities[m.rarity].duration : 1, BALANCE.managers.skillCooldown);
@@ -559,7 +564,7 @@ export class World {
     if (next >= 0) {
       const cost = floorUnlockCost(next, s);
       const need = crownsMissingFor(s, next) > 0 ? (werkFloors(s)[next] as FloorDef).crowns ?? 0 : 0;
-      this.construction.sync(next, formatMoney(cost, notation), need === 0 && s.money.gte(cost), need);
+      this.construction.sync(next, formatMoney(cost, notation, this.unit()), need === 0 && s.money.gte(cost), need);
     }
     const ls = liftStats(s);
     const lm = managerOf(s, 'lift');
@@ -571,7 +576,7 @@ export class World {
     this.ground.liftSlot.setManager(lm, lm ? BALANCE.managers.rarities[lm.rarity].duration : 1, BALANCE.managers.skillCooldown);
     this.ground.shipSlot.setManager(sm, sm ? BALANCE.managers.rarities[sm.rarity].duration : 1, BALANCE.managers.skillCooldown);
     const depotFill = ratio(s.ship.depot, ls.depotCap);
-    this.ground.setDepot(depotFill, formatMoney(s.ship.depot, notation), depotFill > 0.97 || s.lift.blocked);
+    this.ground.setDepot(depotFill, formatMoney(s.ship.depot, notation, this.unit()), depotFill > 0.97 || s.lift.blocked);
     // vans
     const sh = shipStats(s);
     while (this.vans.length < sh.vans) {

@@ -273,8 +273,9 @@ export function shipStatsAt(s: GameState, level: number): ShipStats {
     perVan: capacity.div(vans),
     roundTrip,
     dispatchInterval: roundTrip / vans,
-    // the Kontor's trains: manager and crowns only (lab, stars and city bonuses are the Manufaktur's)
-    priceFactor: managerFactor(m, 'price') * crownFactor(s) * only(s, R.price(s) * starFactor(s) * cityFactor(s)),
+    // the Kontor's trains are paid in Taler: the manager's price bonus only (0.21.1; the money they
+    // also bring gets the crowns on top, see noteDelivery)
+    priceFactor: isKontor(s) ? managerFactor(m, 'price') : managerFactor(m, 'price') * crownFactor(s) * R.price(s) * starFactor(s) * cityFactor(s),
     rate: capacity.div(roundTrip),
     speedFactor: speed,
   };

@@ -1,7 +1,7 @@
 import { TREASURY } from '../../config/treasury';
 import { crownsFree, treasuryCost } from '../../sim/treasury';
 import { useEffect, useState, type ReactNode } from 'react';
-import { formatDuration, formatMoney, formatNumber, formatRate } from '../../core/format';
+import { formatDuration, formatMoney, formatNumber, formatRate, unitOf } from '../../core/format';
 import { currentQuest } from '../../sim/actions';
 import { crownsAvailable, prestigeUnlocked } from '../../sim/formulas';
 import { RESEARCH, RESEARCH_BY_ID } from '../../config/research';
@@ -70,7 +70,11 @@ export function TopBar({
   const s = store.state;
   const n = s.settings.notation;
   const flow = store.flow();
-  const measured = store.income.rate();
+  // the works on screen: in the Hafen-Kontor the Kontor-Kasse in Taler (0.21.1)
+  const inKontor = store.shownWerk === 'kontor';
+  const unit = unitOf(inKontor);
+  const measured = inKontor ? store.kontorIncome.rate() : store.income.rate();
+  const wallet = inKontor ? store.view.money : s.money;
   const [bumping, setBumping] = useState(false);
   useEffect(() => {
     if (!bump) return;
@@ -87,14 +91,14 @@ export function TopBar({
   });
   // the flow chips follow the works on screen (0.21.0: Manufaktur or Hafen-Kontor)
   const v = store.view;
-  const kontor = store.shownWerk === 'kontor';
+  const kontor = inKontor;
   const topFloor = v.floors.reduce((m, f, i) => (f.unlocked ? i : m), 0);
   const prodStation = (`f${topFloor}`) as StationId;
   const chips: { id: StationId; key: 'production' | 'lift' | 'ship'; label: string; icon: ReactNode; v: string }[] = [
     // shown as money per second (sale price incl. crowns), so the chips match the income line
-    { id: prodStation, key: 'production', label: 'Produktion', icon: <IconBox />, v: formatRate(flow.production.mul(flow.priceFactor), n) },
-    { id: 'lift', key: 'lift', label: kontor ? 'Winde' : 'Aufzug', icon: <IconLift />, v: formatRate(flow.lift.mul(flow.priceFactor), n) },
-    { id: 'ship', key: 'ship', label: kontor ? 'Zug' : 'Versand', icon: <IconTruck />, v: formatRate(flow.ship.mul(flow.priceFactor), n) },
+    { id: prodStation, key: 'production', label: 'Produktion', icon: <IconBox />, v: formatRate(flow.production.mul(flow.priceFactor), n, unit) },
+    { id: 'lift', key: 'lift', label: kontor ? 'Winde' : 'Aufzug', icon: <IconLift />, v: formatRate(flow.lift.mul(flow.priceFactor), n, unit) },
+    { id: 'ship', key: 'ship', label: kontor ? 'Zug' : 'Versand', icon: <IconTruck />, v: formatRate(flow.ship.mul(flow.priceFactor), n, unit) },
   ];
   return (
     <div className="topbar" ref={refEl}>
@@ -105,9 +109,9 @@ export function TopBar({
           </span>
           <div className="money-text">
             <span className="money-value" data-testid="money">
-              {formatMoney(s.money, n)}
+              {formatMoney(wallet, n, unit)}
             </span>
-            <span className="money-rate">+{formatRate(measured, n)}</span>
+            <span className="money-rate">+{formatRate(measured, n, unit)}</span>
           </div>
         </div>
         {(prestigeUnlocked(s) || s.prestige.crowns > 0) && (

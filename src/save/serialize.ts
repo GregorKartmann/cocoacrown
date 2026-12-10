@@ -569,11 +569,12 @@ function decodeKontor(v: unknown): KontorState {
     nextManagerId: int(o.nextManagerId ?? 1, 'kontor.nextManagerId', 1, Number.MAX_SAFE_INTEGER),
     delivered: dec(o.delivered ?? '0', 'kontor.delivered'),
     earned: dec(o.earned ?? '0', 'kontor.earned'),
+    taler: dec(o.taler ?? '0', 'kontor.taler'),
   };
 }
 
 function kontorToPlain(k: KontorState): Record<string, unknown> {
-  return { ...factoryToPlain(k), hires: { ...k.hires }, nextManagerId: k.nextManagerId, delivered: ser(k.delivered), earned: ser(k.earned) };
+  return { ...factoryToPlain(k), hires: { ...k.hires }, nextManagerId: k.nextManagerId, delivered: ser(k.delivered), earned: ser(k.earned), taler: ser(k.taler) };
 }
 
 function decodeKontorInfo(v: unknown): GameState['kontorInfo'] {

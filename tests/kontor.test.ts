@@ -40,7 +40,12 @@ describe('Hafen-Kontor: Freischaltung und Grundlauf', () => {
     const k = kontorView(s);
     expect(k.werk).toBe('kontor');
     expect(k.floors).toBe(s.kontor.floors);
-    expect(k.money).toBe(s.money);
+    // the Kontor's money is its own Kontor-Kasse (Taler, 0.21.1)
+    expect(k.money).toBe(s.kontor.taler);
+    k.money = D(5);
+    expect(s.kontor.taler.toNumber()).toBe(5);
+    expect(s.money.toNumber()).toBe(0);
+    s.kontor.taler = D(0);
     automateAll(k);
     expect(s.managers).toHaveLength(0); // Kontor managers are the Kontor's
     expect(s.kontor.managers).toHaveLength(3);
@@ -48,7 +53,9 @@ describe('Hafen-Kontor: Freischaltung und Grundlauf', () => {
     run(s, 60);
     expect(s.kontor.delivered.gt(0)).toBe(true);
     expect(s.kontor.earned.gt(0)).toBe(true);
-    expect(s.money.gt(before)).toBe(true);
+    expect(s.kontor.taler.eq(s.kontor.delivered)).toBe(true); // no price bonus: 1 Taler per goods value
+    expect(s.money.sub(before).eq(s.kontor.earned)).toBe(true);
+    expect(s.stats.totalEarned.eq(s.kontor.earned)).toBe(true);
     // the Manufaktur's own contracts and records did not see the Kontor
     expect(s.stats.records.floorBest[0]).toBe(1);
   });
@@ -75,24 +82,28 @@ describe('Hafen-Kontor: Freischaltung und Grundlauf', () => {
     expect(liftStats(k).capacity.toNumber()).toBe(KONTOR_LIFT.baseCapacity);
     s.money = D(1e6);
     expect(quoteUpgrade(k, 'lift', 1).cost.toNumber()).toBe(KONTOR_LIFT.baseCost);
+    expect(quoteUpgrade(k, 'lift', 1).affordable).toBe(false); // the Manufaktur's money does not count
     expect(quoteUpgrade(s, 'lift', 1).cost.toNumber()).toBe(BALANCE.lift.baseCost);
     expect(managerHireCost(k, 'floor').toNumber()).toBe(KONTOR_HIRE.baseCost.floor);
+    expect(hireManager(k, 'floor')).toBeNull();
+    s.kontor.taler = D(1e6);
     const m = hireManager(k, 'floor');
     expect(m).not.toBeNull();
     expect(s.kontor.managers).toHaveLength(1);
     expect(s.kontor.hires.floor).toBe(1);
     expect(s.hires.floor).toBe(0);
-    expect(s.money.toNumber()).toBe(1e6 - KONTOR_HIRE.baseCost.floor);
+    expect(s.kontor.taler.toNumber()).toBe(1e6 - KONTOR_HIRE.baseCost.floor);
+    expect(s.money.toNumber()).toBe(1e6);
   });
 
   it('Etagen bauen und aufwerten im Kontor ändert die Manufaktur nicht', () => {
     const s = afterSale();
     const k = kontorView(s);
-    s.money = D(1e8);
+    s.kontor.taler = D(1e8);
     expect(unlockFloor(k, 1)).toBe(true);
     expect(s.kontor.floors[1].unlocked).toBe(true);
     expect(s.floors[1].unlocked).toBe(false);
-    expect(s.money.toNumber()).toBe(1e8 - KONTOR_FLOORS[1].unlockCost);
+    expect(s.kontor.taler.toNumber()).toBe(1e8 - KONTOR_FLOORS[1].unlockCost);
     expect(buyUpgrade(k, 'f0', 10)).toBe(10);
     expect(s.kontor.floors[0].level).toBe(11);
     expect(s.floors[0].level).toBe(1);
@@ -102,10 +113,14 @@ describe('Hafen-Kontor: Freischaltung und Grundlauf', () => {
     expect(s.kontor.floors[1].running).toBe(true);
   });
 
-  it('der Güterzug zahlt mit dem Kronenbonus, aber ohne Stadt- und Laborboni', () => {
+  it('der Güterzug zahlt Taler ohne Boni, das Geld dazu mit dem Kronenbonus', () => {
     const s = afterSale();
     s.prestige.crowns = 10;
-    expect(shipStats(kontorView(s)).priceFactor).toBeCloseTo(1 + 10 * BALANCE.prestige.perCrown);
+    const k = kontorView(s);
+    expect(shipStats(k).priceFactor).toBe(1);
+    automateAll(k);
+    run(s, 60);
+    expect(s.kontor.earned.div(s.kontor.taler).toNumber()).toBeCloseTo(1 + 10 * BALANCE.prestige.perCrown);
   });
 });
 
@@ -132,7 +147,7 @@ describe('Hafen-Kontor: Rohstoffbonus', () => {
     const s = afterSale();
     const k = kontorView(s);
     automateAll(k);
-    s.money = D(1e9);
+    s.kontor.taler = D(1e9);
     for (const st of ['f0', 'lift', 'ship'] as const) buyUpgrade(k, st, 25);
     run(s, 120);
     expect(rohstoffLevel(s)).toBeGreaterThanOrEqual(1);
@@ -144,7 +159,7 @@ describe('Hafen-Kontor: Markenverkauf, Städte, Offline', () => {
   it('Markenverkauf: Kontor startet neu, Manager bleiben (Etage 2–5 kehren zurück)', () => {
     const s = afterSale();
     const k = kontorView(s);
-    s.money = D(1e9);
+    s.kontor.taler = D(1e9);
     unlockFloor(k, 1);
     const m0 = giveManager(k, 'floor', 'f0');
     const m1 = giveManager(k, 'floor', 'f1');
@@ -157,10 +172,11 @@ describe('Hafen-Kontor: Markenverkauf, Städte, Offline', () => {
     expect(s.kontor.floors[0].level).toBe(1);
     expect(s.kontor.floors[1].unlocked).toBe(false);
     expect(s.kontor.delivered.eq(0)).toBe(true);
+    expect(s.kontor.taler.eq(0)).toBe(true);
     expect(s.kontor.managers).toHaveLength(3);
     expect(s.kontor.floors[0].managerId).toBe(m0.id);
     expect(s.kontor.managers.find((m) => m.id === m1.id)!.home).toBe('f1');
-    s.money = D(1e9);
+    s.kontor.taler = D(1e9);
     unlockFloor(kontorView(s), 1);
     expect(s.kontor.floors[1].managerId).toBe(m1.id);
   });
@@ -173,6 +189,7 @@ describe('Hafen-Kontor: Markenverkauf, Städte, Offline', () => {
       unlockFloor(s, i);
     }
     const k = kontorView(s);
+    s.kontor.taler = D(1e9);
     buyUpgrade(k, 'f0', 10);
     const home = s.filialen.current;
     const next = openFiliale(s);
@@ -197,7 +214,7 @@ describe('Hafen-Kontor: Spielstand (Version 15)', () => {
     const s = afterSale();
     const k = kontorView(s);
     automateAll(k);
-    s.money = D(1e8);
+    s.kontor.taler = D(1e8);
     unlockFloor(k, 1);
     run(s, 20);
     s.kontorInfo.seen = true;
@@ -206,6 +223,7 @@ describe('Hafen-Kontor: Spielstand (Version 15)', () => {
     expect(back.kontor.floors.map((f) => [f.unlocked, f.level])).toEqual(s.kontor.floors.map((f) => [f.unlocked, f.level]));
     expect(back.kontor.managers).toEqual(s.kontor.managers);
     expect(back.kontor.delivered.toString()).toBe(s.kontor.delivered.toString());
+    expect(back.kontor.taler.toString()).toBe(s.kontor.taler.toString());
     expect(back.kontor.lift.managerId).toBe(s.kontor.lift.managerId);
     expect(back.kontorInfo).toEqual({ seen: true, bestLevel: s.kontorInfo.bestLevel });
   });

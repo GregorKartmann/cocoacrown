@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BALANCE } from '../../config/balance';
 import { BONUS_INFO, CATEGORY_NAMES, bonusTitle } from '../../config/content';
-import { formatDuration, formatMoney, formatMultiplier } from '../../core/format';
+import { formatDuration, formatMoney, formatMultiplier, unitOf } from '../../core/format';
 import { categoryOf, readySkills } from '../../sim/actions';
 import { managerHireCost } from '../../sim/formulas';
 import { KONTOR_SHORT } from '../../render/werkArt';
@@ -78,6 +78,7 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
   // the works on screen: Manufaktur managers, or the Hafen-Kontor's own (0.21.0)
   const s = store.view;
   const kontor = store.shownWerk === 'kontor';
+  const U = unitOf(kontor);
   const n = s.settings.notation;
   const [cat, setCat] = useState<ManagerCategory>(target ? categoryOf(target) : 'floor');
   const cost = managerHireCost(s, cat);
@@ -156,7 +157,7 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
           data-testid="hire"
         >
           Einstellen
-          <span className="sub">{s.rewards.freeHires > 0 ? `kostenlos (${s.rewards.freeHires}×)` : formatMoney(cost, n)}</span>
+          <span className="sub">{s.rewards.freeHires > 0 ? `kostenlos (${s.rewards.freeHires}×)` : formatMoney(cost, n, U)}</span>
         </button>
       </div>
       {list.length === 0 && <p className="flavor">Noch keine Manager in dieser Abteilung.</p>}

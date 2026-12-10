@@ -921,17 +921,17 @@ test('Patch Notes: nicht für neue Spieler, einmal nach einem Update, jederzeit 
   const version = await page.evaluate(() => localStorage.getItem('cocoa-crown:patchnotes'));
   expect(version).toMatch(/^\d+\.\d+\.\d+$/);
 
-  // the device last showed 0.18.0: after the update it explains what came since (at most three versions)
-  await page.evaluate(() => localStorage.setItem('cocoa-crown:patchnotes', '0.18.0'));
+  // the device last showed 0.20.0: after the update it explains what came since (at most three versions)
+  await page.evaluate(() => localStorage.setItem('cocoa-crown:patchnotes', '0.20.0'));
   await page.reload();
   await expect(page.getByTestId('money')).toBeVisible();
   if (await page.getByTestId('offline-dialog').isVisible()) await page.getByTestId('collect').click();
   const dlg = page.getByTestId('patch-notes');
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText(`Neu in Version ${version}`);
-  await expect(page.getByTestId('patch-0.20.0')).toContainText('Feuerwerk-Werkstatt');
-  await expect(page.getByTestId('patch-0.19.0')).toContainText('Holding-Woche');
-  await expect(page.getByTestId('patch-0.18.0')).toHaveCount(0);
+  await expect(page.getByTestId('patch-0.21.1')).toContainText('Kontor-Kasse');
+  await expect(page.getByTestId('patch-0.21.0')).toContainText('Hafen-Kontor');
+  await expect(page.getByTestId('patch-0.20.0')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/patch-notes.png' });
   await page.getByTestId('patch-notes-close').click();
   await expect(dlg).toHaveCount(0);
@@ -1070,8 +1070,15 @@ test('Hafen-Kontor: nach dem Markenverkauf, Begrüßung, Etage im Kontor, eigene
   await page.waitForTimeout(600);
   expect((await store()).running).toBe(true);
 
-  // station sheet and upgrade in the Kontor
-  await page.evaluate(() => (window as unknown as { __cc: { give(v: number): void } }).__cc.give(100_000));
+  // the Kontor pays with its own Kontor-Kasse (Taler, 0.21.1): the Manufaktur's money does not count
+  await expect(page.getByTestId('money')).toContainText('Taler');
+  await page.evaluate(() => {
+    (window as unknown as { __cc: { give(v: number): void } }).__cc.give(1e9);
+    const st = (window as unknown as { __cc: { store: St } }).__cc.store;
+    const k = st.state.kontor as unknown as { taler: { add(v: number): unknown } };
+    k.taler = k.taler.add(100_000);
+    st.notify(true);
+  });
   p = await positions(page);
   await page.touchscreen.tap(p.f0badge.x, p.f0badge.y);
   await expect(page.locator('.sheet')).toContainText('Rohkakao-Säcke');
@@ -1092,7 +1099,7 @@ test('Hafen-Kontor: nach dem Markenverkauf, Begrüßung, Etage im Kontor, eigene
   await page.evaluate(() => {
     const st = (window as unknown as { __cc: { store: St } }).__cc.store;
     const k = st.state.kontor as unknown as { delivered: { add(v: number): unknown } };
-    k.delivered = k.delivered.add(40_000);
+    k.delivered = k.delivered.add(150_000);
     st.notify(true);
   });
   await expect(page.getByTestId('rohstoff-chip')).toContainText('+30 %');

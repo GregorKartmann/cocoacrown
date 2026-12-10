@@ -136,6 +136,8 @@ export class GameStore {
   /** Fraction of a sim step not yet simulated (for visual extrapolation). */
   alpha = 0;
   income = new IncomeTracker();
+  /** Taler per second of the Hafen-Kontor's trains (0.21.1). */
+  kontorIncome = new IncomeTracker();
   saveError: string | null = null;
   blockedByOtherTab = false;
 
@@ -213,6 +215,7 @@ export class GameStore {
     while (this.acc >= dt && n < 20) {
       step(this.state, dt, ctx);
       this.income.tick(dt);
+      this.kontorIncome.tick(dt);
       this.acc -= dt;
       n++;
     }
@@ -474,7 +477,7 @@ export class GameStore {
   drainSimEvents(): SimEvent[] {
     const kontor = this.kontorEvents;
     this.kontorEvents = [];
-    for (const e of kontor) if (e.type === 'sale') this.income.add(e.value);
+    for (const e of kontor) if (e.type === 'sale') this.kontorIncome.add(e.value);
     const shown = this.shownWerk === 'kontor';
     const ev = this.simEvents;
     this.simEvents = [];

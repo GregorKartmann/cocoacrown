@@ -78,23 +78,27 @@ export function RohstoffSheet({ onClose }: { onClose: () => void }) {
         <img src={artUrl(KONTOR_ART.seal)} alt="" draggable={false} />
         <div>
           <b>{level > 0 ? `Stufe ${level}` : 'Noch keine Stufe'}</b>
-          <span>{level > 0 ? `+${pct(rohstoffFactor(s))} Produktion in der Manufaktur` : `Ab ${formatMoney(rohstoffThreshold(1), n)} geliefertem Rohkakao`}</span>
+          <span>{level > 0 ? `+${pct(rohstoffFactor(s))} Produktion in der Manufaktur` : `Ab Rohkakao im Wert von ${formatMoney(rohstoffThreshold(1), n, 'Taler')}`}</span>
         </div>
       </div>
       <table className="stats">
         <tbody>
           <tr>
             <td>Geliefert in diesem Durchlauf</td>
-            <td className="now">{formatMoney(s.kontor.delivered, n)}</td>
+            <td className="now">{formatMoney(s.kontor.delivered, n, 'Taler')}</td>
           </tr>
           {next && (
             <tr>
               <td>Nächste Stufe bei</td>
-              <td className="now">{formatMoney(next, n)}</td>
+              <td className="now">{formatMoney(next, n, 'Taler')}</td>
             </tr>
           )}
           <tr>
-            <td>Einnahmen des Kontors</td>
+            <td>Kontor-Kasse</td>
+            <td className="now">{formatMoney(s.kontor.taler, n, 'Taler')}</td>
+          </tr>
+          <tr>
+            <td>Geld für die Manufaktur</td>
             <td className="now">{formatMoney(s.kontor.earned, n)}</td>
           </tr>
           <tr>
@@ -132,7 +136,8 @@ export function KontorIntro({ onClose }: { onClose: () => void }) {
           </div>
         </div>
         <ul className="ki-list">
-          <li>Jede Zugladung bringt Geld, das du überall ausgeben kannst.</li>
+          <li>Die Züge füllen die Kontor-Kasse mit Talern. Damit baust du das Kontor aus, das Geld der Manufaktur bleibt unangetastet.</li>
+          <li>Jede Ladung bringt außerdem Geld für die Manufaktur, mit deinem Kronenbonus.</li>
           <li>Je mehr Rohkakao ankommt, desto höher der Rohstoffbonus: +{Math.round(ROHSTOFF.perLevel * 100)} % Produktion in der Manufaktur je Stufe.</li>
           <li>Das Kontor hat eigene Manager. Beim Markenverkauf beginnt es neu, die Manager bleiben.</li>
         </ul>

@@ -260,8 +260,13 @@ export interface KontorState {
   nextManagerId: number;
   /** Goods value delivered to the Manufaktur in this run (drives the Rohstoffbonus). */
   delivered: Decimal;
-  /** Money the trains brought in this run. */
+  /** Money (€) the trains brought in this run. */
   earned: Decimal;
+  /**
+   * Kontor-Kasse (0.21.1): Taler the trains earn; the Kontor's upgrades,
+   * floors and managers are paid with these, not with the Manufaktur's money.
+   */
+  taler: Decimal;
 }
 
 export interface FilialenState {

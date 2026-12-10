@@ -6,6 +6,7 @@ import { floorStats, liftStats, shipStats, unlockedFloorCount } from './formulas
 import { R, advanceResearch } from './research';
 import { nextRandom } from './rng';
 import { isKontor, kontorUnlocked, kontorView, noteDelivery } from './kontor';
+import { crownFactor } from './formulas';
 import type { GameState, SimContext } from './types';
 
 const EPS = 1e-9;
@@ -292,14 +293,21 @@ export function shipAdvance(s: GameState, dt: number, ctx: SimContext): void {
       if (van.timer > EPS) continue;
       van.timer = 0;
       if (van.phase === 'out') {
-        const money = van.cargo.mul(st.priceFactor);
-        s.money = s.money.add(money);
-        s.stats.totalEarned = s.stats.totalEarned.add(money);
-        s.stats.vanTrips += 1;
-        if (ctx.report) ctx.report.earned = ctx.report.earned.add(money);
-        ctx.events?.push({ type: 'sale', van: v, value: money });
-        if (isKontor(s)) noteDelivery(s, van.cargo, money);
-        else noteSold(s, money, ctx);
+        if (isKontor(s)) {
+          // Hafen-Kontor: Taler for the Kontor-Kasse, money (with the crowns) for the player
+          const taler = van.cargo.mul(st.priceFactor);
+          noteDelivery(s, van.cargo, taler, taler.mul(crownFactor(s)));
+          s.stats.vanTrips += 1;
+          ctx.events?.push({ type: 'sale', van: v, value: taler });
+        } else {
+          const money = van.cargo.mul(st.priceFactor);
+          s.money = s.money.add(money);
+          s.stats.totalEarned = s.stats.totalEarned.add(money);
+          s.stats.vanTrips += 1;
+          if (ctx.report) ctx.report.earned = ctx.report.earned.add(money);
+          ctx.events?.push({ type: 'sale', van: v, value: money });
+          noteSold(s, money, ctx);
+        }
         van.cargo = D(0);
         van.phase = 'back';
         van.timer = half;
