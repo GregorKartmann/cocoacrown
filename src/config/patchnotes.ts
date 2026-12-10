@@ -13,6 +13,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.20.1',
+    date: '2026-12-10',
+    title: 'Vorübergehend zurück',
+    items: [
+      {
+        title: 'Zurück auf die Version vor dem Kontor',
+        text: 'Wegen eines Fehlers läuft vorübergehend wieder die Version mit der Feuerwerk-Werkstatt. Dein Spielstand bleibt erhalten. Dein Fortschritt im Kontor ist sicher aufbewahrt und kommt mit dem nächsten Update zurück.',
+        icon: 'oberflaeche/werk',
+      },
+    ],
+  },
+  {
     version: '0.20.0',
     date: '2026-12-08',
     title: 'Feuerwerk-Werkstatt',

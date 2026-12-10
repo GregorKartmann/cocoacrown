@@ -188,6 +188,7 @@ test('Ziele: drei Tagesziele, Erfolg abholen, Goldene Bohne einlösen', async ({
 });
 
 test('Advent: Vorschau im November, Türchen nach Gerätedatum, Stand übersteht Neuladen', async ({ page }) => {
+  test.setTimeout(150_000); // several page loads with all graphics
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?debug=1&advent=2026-11-28');

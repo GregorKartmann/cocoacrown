@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.20.0 (Feuerwerk-Werkstatt)';
+export const APP_VERSION = '0.20.1 (Notfall-Version: Feuerwerk-Werkstatt)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [

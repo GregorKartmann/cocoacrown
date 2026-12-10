@@ -114,6 +114,26 @@ export function encodeSave(s: GameState, now = Date.now()): SaveEnvelope {
 
 export class SaveError extends Error {}
 
+/**
+ * Notfall-Version 0.20.1: a save from 0.21 (version 15, Hafen-Kontor) is read
+ * as version 14. 0.21 only adds new keys, so everything else stays as it was;
+ * the newest 0.21 save is kept aside (localStorage `cocoa-crown:save-v15`) so
+ * the Kontor can come back once 0.21 does.
+ */
+export const ROLLBACK_FROM = 15;
+export const ROLLBACK_KEY = 'cocoa-crown:save-v15';
+
+function keepNewer(env: SaveEnvelope) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const old = localStorage.getItem(ROLLBACK_KEY);
+    const prev = old ? (JSON.parse(old) as Partial<SaveEnvelope>) : null;
+    if (!prev || (prev.savedAt ?? 0) < env.savedAt) localStorage.setItem(ROLLBACK_KEY, JSON.stringify(env));
+  } catch {
+    /* storage full or blocked: the save itself still loads */
+  }
+}
+
 export function decodeSave(env: unknown): GameState {
   if (!env || typeof env !== 'object') throw new SaveError('Kein Spielstand gefunden.');
   const e = env as Partial<SaveEnvelope>;
@@ -127,8 +147,9 @@ export function decodeSave(env: unknown): GameState {
     throw new SaveError('Spielstand nicht lesbar.');
   }
   const version = typeof e.version === 'number' ? e.version : 0;
-  if (version > SAVE_VERSION) throw new SaveError('Spielstand stammt aus einer neueren Spielversion.');
-  const migrated = migrate(raw as Record<string, unknown>, version, SAVE_VERSION);
+  if (version > SAVE_VERSION && version !== ROLLBACK_FROM) throw new SaveError('Spielstand stammt aus einer neueren Spielversion.');
+  if (version === ROLLBACK_FROM) keepNewer(e as SaveEnvelope);
+  const migrated = migrate(raw as Record<string, unknown>, Math.min(version, SAVE_VERSION), SAVE_VERSION);
   return fromPlain(migrated);
 }
 
