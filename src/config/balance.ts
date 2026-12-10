@@ -54,6 +54,30 @@ export interface LogisticsMilestone {
   tier?: boolean;
 }
 
+/** Lift numbers (the Manufaktur's in BALANCE.lift, the Hafen-Kontor's in config/kontor.ts). */
+export interface LiftConfig {
+  baseCapacity: number;
+  floorTravel: number;
+  dwell: number;
+  unload: number;
+  baseCost: number;
+  costGrowth: number;
+  maxLevel: number;
+  milestones: readonly LogisticsMilestone[];
+  depotLoads: number;
+}
+
+/** Shipping numbers (vans of the Manufaktur, trains of the Hafen-Kontor). */
+export interface ShippingConfig {
+  baseCapacity: number;
+  roundTrip: number;
+  baseCost: number;
+  costGrowth: number;
+  maxLevel: number;
+  maxVans: number;
+  milestones: readonly LogisticsMilestone[];
+}
+
 export const BALANCE = {
   /** Fixed simulation step (s). Rendering never drives the economy. */
   dt: 0.05,

@@ -29,6 +29,9 @@
  *       kind "gift" (older versions refuse such a save instead of breaking)
  *  14 – Feuerwerk-Werkstatt (0.20.0): a fresh Silvester event (decoded with
  *       defaults; the version keeps older apps from loading such a save)
+ *  15 – Hafen-Kontor (0.21.0): a fresh Kontor. Only new keys: nothing of the
+ *       Manufaktur changes, so the emergency build 0.20.1 reads such a save
+ *       (and keeps it aside) should 0.21 have to be rolled back
  *   9 – Filialen (still in the Stammhaus, no stars), Meisterrezepte at rank 0
  *       (the Meisterbuch opens at once if the lab is complete), records for
  *       crowns, lab and treasury taken from the current game
@@ -43,6 +46,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   11: (d) => ({ ...d, holding: { levels: {}, name: null } }),
   12: (d) => ({ ...d, rewards: { ...((d.rewards as Record<string, unknown> | undefined) ?? {}), giftBoosts: 0 } }),
   13: (d) => ({ ...d, silvester: {} }),
+  14: (d) => ({ ...d, kontor: {}, kontorInfo: {} }),
   1: (d) => {
     const stats = (d.stats ?? {}) as Record<string, unknown>;
     return {

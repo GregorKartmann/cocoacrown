@@ -13,6 +13,33 @@ export interface PatchNote {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: '0.21.0',
+    date: '2026-12-10',
+    title: 'Das Hafen-Kontor',
+    items: [
+      {
+        title: 'Dein zweites Werk',
+        text: 'Nach dem ersten Markenverkauf öffnet das Hafen-Kontor. Fünf Etagen nehmen den Rohkakao von den Schiffen, reinigen, sortieren, lagern und mischen ihn. Oben links wechselst du zwischen Manufaktur und Kontor.',
+        icon: 'kontor/oberflaeche/kontor',
+      },
+      {
+        title: 'Rohstoffbonus',
+        text: 'Güterzüge bringen den Rohkakao zur Manufaktur. Jede Ladung bringt Geld, und bei jedem Zehnfachen der Liefermenge steigt der Rohstoffbonus: +15 % Produktion auf allen Etagen der Manufaktur je Stufe.',
+        icon: 'kontor/oberflaeche/rohstoffbonus',
+      },
+      {
+        title: 'Eigene Kontor-Manager',
+        text: 'Das Kontor hat eigene Manager mit eigenen Preisen. Beim Markenverkauf beginnt es neu wie die Manufaktur, die Manager bleiben.',
+        icon: 'kontor/figuren/kontorvorsteherin_portrait',
+      },
+      {
+        title: 'Fünf neue Erfolge',
+        text: 'Für den Rohstoffbonus gibt es eine neue Erfolgsreihe von Bronze bis Diamant.',
+        icon: 'kontor/oberflaeche/rohkakao',
+      },
+    ],
+  },
+  {
     version: '0.20.0',
     date: '2026-12-08',
     title: 'Feuerwerk-Werkstatt',

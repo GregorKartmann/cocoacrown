@@ -51,9 +51,9 @@ describe('Kalender', () => {
 });
 
 describe('Erfolge', () => {
-  it('sind 114 Stück (seit 0.10.0 mit Platin und Diamant) und lesen dauerhafte Zähler', () => {
-    expect(ACHIEVEMENTS.length).toBe(114);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(114);
+  it('sind 119 Stück (seit 0.21.0 mit dem Hafen-Kontor) und lesen dauerhafte Zähler', () => {
+    expect(ACHIEVEMENTS.length).toBe(119);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(119);
   });
 
   it('werden erreicht, einmal abgeholt und geben ihre Belohnung', () => {

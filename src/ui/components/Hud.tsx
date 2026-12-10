@@ -79,18 +79,22 @@ export function TopBar({
     return () => clearTimeout(t);
   }, [bump]);
   const showBottleneck = s.stats.vanTrips > 0;
+
   const claimable = prestigeUnlocked(s) ? crownsAvailable(s) : 0;
   const treasuryReady = TREASURY.some((b) => {
     const c = treasuryCost(s, b.id);
     return c !== null && c <= crownsFree(s);
   });
-  const topFloor = s.floors.reduce((m, f, i) => (f.unlocked ? i : m), 0);
+  // the flow chips follow the works on screen (0.21.0: Manufaktur or Hafen-Kontor)
+  const v = store.view;
+  const kontor = store.shownWerk === 'kontor';
+  const topFloor = v.floors.reduce((m, f, i) => (f.unlocked ? i : m), 0);
   const prodStation = (`f${topFloor}`) as StationId;
   const chips: { id: StationId; key: 'production' | 'lift' | 'ship'; label: string; icon: ReactNode; v: string }[] = [
     // shown as money per second (sale price incl. crowns), so the chips match the income line
     { id: prodStation, key: 'production', label: 'Produktion', icon: <IconBox />, v: formatRate(flow.production.mul(flow.priceFactor), n) },
-    { id: 'lift', key: 'lift', label: 'Aufzug', icon: <IconLift />, v: formatRate(flow.lift.mul(flow.priceFactor), n) },
-    { id: 'ship', key: 'ship', label: 'Versand', icon: <IconTruck />, v: formatRate(flow.ship.mul(flow.priceFactor), n) },
+    { id: 'lift', key: 'lift', label: kontor ? 'Winde' : 'Aufzug', icon: <IconLift />, v: formatRate(flow.lift.mul(flow.priceFactor), n) },
+    { id: 'ship', key: 'ship', label: kontor ? 'Zug' : 'Versand', icon: <IconTruck />, v: formatRate(flow.ship.mul(flow.priceFactor), n) },
   ];
   return (
     <div className="topbar" ref={refEl}>
@@ -332,6 +336,7 @@ export function OfflineDialog({ onCollect }: { onCollect: () => void }) {
           <IconCoin size={38} /> {formatMoney(r.earned, n)}
         </div>
         <p>Produzierte Ware im Wert von {formatMoney(r.produced, n)}.</p>
+        {r.kontorEarned.gt(0) && <p data-testid="offline-kontor">Davon brachten die Züge des Hafen-Kontors {formatMoney(r.kontorEarned, n)}.</p>}
         {r.researchDone.length > 0 && <p>Im Rezeptlabor fertig geworden: {r.researchDone.map((id) => labName(id, RESEARCH_BY_ID)).join(', ')}.</p>}
         {worstFloor.v > 0.25 && (
           <p>

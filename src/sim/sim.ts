@@ -5,6 +5,7 @@ import { D, dmin } from '../core/num';
 import { floorStats, liftStats, shipStats, unlockedFloorCount } from './formulas';
 import { R, advanceResearch } from './research';
 import { nextRandom } from './rng';
+import { isKontor, kontorUnlocked, kontorView, noteDelivery } from './kontor';
 import type { GameState, SimContext } from './types';
 
 const EPS = 1e-9;
@@ -19,16 +20,10 @@ export function step(s: GameState, dt: number, ctx: SimContext): void {
   s.simTime += dt;
   if (!ctx.offline) s.stats.playSeconds += dt;
 
-  tickTimers(s, dt, ctx);
-  for (let i = 0; i < s.floors.length; i++) {
-    const f = s.floors[i];
-    floorAdvance(s, i, dt + payRush(f, dt), ctx);
-    if (!f.running || f.stalled) f.rush = 0;
-  }
-  liftAdvance(s, dt + payRush(s.lift, dt), ctx);
-  if (s.lift.phase === 'idle') s.lift.rush = 0;
-  shipAdvance(s, dt + payRush(s.ship, dt), ctx);
-  if (!s.ship.vans.some((v) => v.phase !== 'dock')) s.ship.rush = 0;
+  tickBoosts(s, dt, ctx);
+  advanceWerk(s, dt, ctx);
+  // the Hafen-Kontor (0.21.0) runs on the same engine, on its own view of the state
+  if (kontorUnlocked(s)) advanceWerk(kontorView(s), dt, { events: ctx.kontorEvents ?? null, offline: ctx.offline });
   if (!ctx.offline) goldenAdvance(s, dt, ctx);
   advanceResearch(s, dt, ctx);
   tickContract(s, dt, ctx);
@@ -47,7 +42,21 @@ function refill(budget: number, dt: number): number {
   return Math.min(BALANCE.tap.maxPerSecond, budget + BALANCE.tap.maxPerSecond * dt);
 }
 
-function tickTimers(s: GameState, dt: number, ctx: SimContext): void {
+/** One works (Manufaktur, or the Hafen-Kontor's view): skill timers, floors, lift, vans. */
+export function advanceWerk(s: GameState, dt: number, ctx: SimContext): void {
+  tickStations(s, dt, ctx);
+  for (let i = 0; i < s.floors.length; i++) {
+    const f = s.floors[i];
+    floorAdvance(s, i, dt + payRush(f, dt), ctx);
+    if (!f.running || f.stalled) f.rush = 0;
+  }
+  liftAdvance(s, dt + payRush(s.lift, dt), ctx);
+  if (s.lift.phase === 'idle') s.lift.rush = 0;
+  shipAdvance(s, dt + payRush(s.ship, dt), ctx);
+  if (!s.ship.vans.some((v) => v.phase !== 'dock')) s.ship.rush = 0;
+}
+
+function tickStations(s: GameState, dt: number, ctx: SimContext): void {
   for (const m of s.managers) {
     if (m.skillActive > 0) {
       m.skillActive = Math.max(0, m.skillActive - dt);
@@ -55,6 +64,12 @@ function tickTimers(s: GameState, dt: number, ctx: SimContext): void {
     }
     if (m.skillCooldown > 0) m.skillCooldown = Math.max(0, m.skillCooldown - dt);
   }
+  for (const f of s.floors) f.tapBudget = refill(f.tapBudget, dt);
+  s.lift.tapBudget = refill(s.lift.tapBudget, dt);
+  s.ship.tapBudget = refill(s.ship.tapBudget, dt);
+}
+
+function tickBoosts(s: GameState, dt: number, ctx: SimContext): void {
   if (s.boosts.length) {
     for (const b of s.boosts) b.remaining -= dt;
     const ended = s.boosts.filter((b) => b.remaining <= 0);
@@ -63,9 +78,6 @@ function tickTimers(s: GameState, dt: number, ctx: SimContext): void {
       for (const b of ended) ctx.events?.push({ type: 'boostEnd', kind: b.kind });
     }
   }
-  for (const f of s.floors) f.tapBudget = refill(f.tapBudget, dt);
-  s.lift.tapBudget = refill(s.lift.tapBudget, dt);
-  s.ship.tapBudget = refill(s.ship.tapBudget, dt);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -91,7 +103,7 @@ export function floorAdvance(s: GameState, i: number, dt: number, ctx: SimContex
       f.stalled = false;
       s.stats.batches += 1;
       ctx.events?.push({ type: 'batch', floor: i, value: st.batch });
-      noteProduced(s, i, st.unitsPerCycle, ctx);
+      if (!isKontor(s)) noteProduced(s, i, st.unitsPerCycle, ctx);
       if (ctx.report) ctx.report.produced = ctx.report.produced.add(st.batch);
       if (!auto) {
         f.running = false;
@@ -286,7 +298,8 @@ export function shipAdvance(s: GameState, dt: number, ctx: SimContext): void {
         s.stats.vanTrips += 1;
         if (ctx.report) ctx.report.earned = ctx.report.earned.add(money);
         ctx.events?.push({ type: 'sale', van: v, value: money });
-        noteSold(s, money, ctx);
+        if (isKontor(s)) noteDelivery(s, van.cargo, money);
+        else noteSold(s, money, ctx);
         van.cargo = D(0);
         van.phase = 'back';
         van.timer = half;

@@ -4,6 +4,7 @@ import { defaultDaily } from './goals';
 import { defaultResearch } from './research';
 import { freshWinter } from './winter';
 import { freshSilvester } from './silvester';
+import { freshKontor } from './kontor';
 import { defaultContracts } from './contracts';
 import { randomSeed } from './rng';
 import type { FilialenState, FloorState, GameState, LiftState, PrestigeState, Records, Settings, ShipState } from './types';
@@ -19,8 +20,10 @@ import type { FilialenState, FloorState, GameState, LiftState, PrestigeState, Re
  * v9: Filialen, Meisterrezepte (research.master), more records.
  * v10: Filialbonus (filialen.cities: Ausbaugrad of the cities left behind).
  * v11: own factory per city (filialen.opened/current/saved/starsGiven).
+ * v15: Hafen-Kontor (kontor, kontorInfo; only added keys, so the emergency
+ *      build 0.20.1 can still read such a save).
  */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 export function defaultSettings(): Settings {
   return { notation: 'short', sound: true, music: true, haptics: true, buyMode: 1, winterDecor: true };
@@ -137,6 +140,8 @@ export function createGame(now = Date.now(), seed = randomSeed(), settings: Sett
     daily: defaultDaily(),
     winter: freshWinter(),
     silvester: freshSilvester(),
+    kontor: freshKontor(),
+    kontorInfo: { seen: false, bestLevel: 0 },
     contracts: defaultContracts(),
     holding: { levels: {}, name: null },
     rng: seed >>> 0,

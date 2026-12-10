@@ -107,6 +107,8 @@ export function claimAchievement(s: GameState, id: string): GoalReward | null {
 
 /** Lifetime records the achievements read; called after level purchases, floor builds and manager moves. */
 export function updateRecords(s: GameState): void {
+  // records are the Manufaktur's; the Hafen-Kontor's view keeps its own (kontorInfo)
+  if (s.werk === 'kontor') return;
   const r = s.stats.records;
   let lv = s.stats.maxFloorLevel;
   const fl = s.stats.maxFloors;
@@ -171,7 +173,7 @@ function hash(text: string): number {
 }
 
 function nextCost(s: GameState, station: StationId): Decimal {
-  return bulkUpgradeCost(costParams(station), stationLevel(s, station), 1, costFactor(s, station));
+  return bulkUpgradeCost(costParams(station, s), stationLevel(s, station), 1, costFactor(s, station));
 }
 
 function soon(s: GameState, cost: Decimal): boolean {

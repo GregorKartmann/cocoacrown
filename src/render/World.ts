@@ -4,8 +4,9 @@ import { formatMoney } from '../core/format';
 import { ratio } from '../core/num';
 import type { GameStore } from '../game/GameStore';
 import { quoteUpgrade } from '../sim/actions';
-import { analyzeFlow, crownsMissingFor, floorStats, floorUnlockCost, liftStats, logisticsMilestoneFactors, managerOf, shipStats } from '../sim/formulas';
-import type { StationId } from '../sim/types';
+import { analyzeFlow, crownsMissingFor, floorStats, floorUnlockCost, liftStats, logisticsMilestoneFactors, managerOf, shipStats, werkFloors } from '../sim/formulas';
+import type { GameState, StationId } from '../sim/types';
+import { KONTOR_WERK_ART, MANUFAKTUR_ART, type WerkArt } from './werkArt';
 import { tex } from './assets';
 import { Sprite } from 'pixi.js';
 import { FloatingTexts, Particles } from './fx';
@@ -85,6 +86,7 @@ export class World {
   private rippleList: { x: number; y: number; t: number }[] = [];
   private golden!: GoldenBean;
   private layout: WorldLayout = computeLayout(1, BALANCE.floors.length);
+  private shown: string = 'manufaktur';
   private scale = 1;
   private towerX = 0;
   private scrollY = 0;
@@ -99,6 +101,14 @@ export class World {
   private decor = new WinterDecor();
   private snow = new Snowfall();
   private decorKey = '';
+  /** The works on screen (0.21.0): the scene is rebuilt with its art when it changes. */
+  private art: WerkArt = MANUFAKTUR_ART;
+  private fxApi!: Fx;
+
+  /** State of the works on screen (the Kontor's view of it in the Hafen-Kontor). */
+  private ws(): GameState {
+    return this.store.view;
+  }
 
   async init(host: HTMLElement, store: GameStore, ui: WorldUi) {
     this.store = store;
@@ -119,42 +129,14 @@ export class World {
     this.screenFx = new Particles(this.app.renderer);
     this.screenFx.max = 120;
 
-    const fx: Fx = {
+    this.fxApi = {
       puff: (x, y, scale) => this.fx.puff(this.towerX + x, y, scale),
       burst: (key, x, y, size) => this.fx.burst(key, this.towerX + x, y, size),
       sparks: (x, y, n) => this.fx.spawn('spark', this.towerX + x, y, n, { up: 90 }),
       dust: (x, y) => this.fx.spawn('dust', this.towerX + x, y, 3, { up: 40, spread: 1.4 }),
     };
-
-    this.roof = new RoofView(fx);
-    this.construction = new ConstructionView(() => {
-      if (!this.dragging && this.construction.floor >= 0) this.ui.openUnlock(this.construction.floor);
-    });
-    this.ground = new GroundView({
-      tapShip: (x, y) => this.tapStation('ship', x, y),
-      tapLift: (x, y) => this.tapStation('lift', x, y),
-      openShip: () => !this.dragging && this.ui.openStation('ship'),
-      openLift: () => !this.dragging && this.ui.openStation('lift'),
-      slotShip: () => this.slotTap('ship'),
-      slotLift: () => this.slotTap('lift'),
-    });
-    this.lift = new LiftView((x, y) => this.tapStation('lift', x, y));
-    for (let i = 0; i < BALANCE.floors.length; i++) {
-      const id = `f${i}` as StationId;
-      const fv = new FloorView(
-        i,
-        {
-          tap: (x, y) => this.tapStation(id, x, y),
-          openStation: () => !this.dragging && this.ui.openStation(id),
-          slotTap: () => this.slotTap(id),
-        },
-        fx,
-      );
-      fv.floatText = (x, y, t) => this.floaters.spawn(this.towerX + x, y, t, P.ivory, 13);
-      this.floors.push(fv);
-    }
-
-    this.tower.addChild(this.roof, this.construction, ...this.floors, this.ground, this.lift, this.decor);
+    this.art = this.store.shownWerk === 'kontor' ? KONTOR_WERK_ART : MANUFAKTUR_ART;
+    this.buildScene();
     this.world.addChild(this.landscape.back, this.tower, this.landscape.front, this.vanLayer, this.fx, this.floaters, this.ripples);
     this.golden = new GoldenBean(() => this.catchGolden());
     this.app.stage.addChild(this.sky, this.world, this.snow, this.screenFx, this.screenFloaters, this.golden);
@@ -171,6 +153,52 @@ export class World {
     this.app.renderer.on('resize', () => this.relayout(true));
     this.relayout(true);
     this.app.ticker.add((t) => this.tick(t.deltaMS / 1000));
+  }
+
+  /** Builds the tower of the works on screen (again after switching works). */
+  private buildScene() {
+    const art = this.art;
+    const fx = this.fxApi;
+    for (const c of this.tower.removeChildren()) if (c !== this.decor) c.destroy({ children: true });
+    for (const v of this.vanLayer.removeChildren()) v.destroy({ children: true });
+    this.vans = [];
+    this.floors = [];
+    this.roof = new RoofView(fx, art);
+    this.construction = new ConstructionView(() => {
+      if (!this.dragging && this.construction.floor >= 0) this.ui.openUnlock(this.construction.floor);
+    }, art);
+    this.ground = new GroundView(
+      {
+        tapShip: (x, y) => this.tapStation('ship', x, y),
+        tapLift: (x, y) => this.tapStation('lift', x, y),
+        openShip: () => !this.dragging && this.ui.openStation('ship'),
+        openLift: () => !this.dragging && this.ui.openStation('lift'),
+        slotShip: () => this.slotTap('ship'),
+        slotLift: () => this.slotTap('lift'),
+      },
+      art,
+    );
+    this.lift = new LiftView((x, y) => this.tapStation('lift', x, y), art);
+    for (let i = 0; i < art.floors.length; i++) {
+      const id = `f${i}` as StationId;
+      const fv = new FloorView(
+        i,
+        {
+          tap: (x, y) => this.tapStation(id, x, y),
+          openStation: () => !this.dragging && this.ui.openStation(id),
+          slotTap: () => this.slotTap(id),
+        },
+        fx,
+        art,
+      );
+      fv.floatText = (x, y, t) => this.floaters.spawn(this.towerX + x, y, t, P.ivory, 13);
+      this.floors.push(fv);
+    }
+    this.tower.addChild(this.roof, this.construction, ...this.floors, this.ground, this.lift, this.decor);
+    this.landscape.art = art.landscape;
+    this.cityId = '';
+    this.decorKey = '?';
+    this.layout = computeLayout(1, art.floors.length);
   }
 
   destroy() {
@@ -224,9 +252,9 @@ export class World {
     this.sky.resize(w, h);
     this.snow.resize(w, h);
 
-    const s = this.store.state;
+    const s = this.ws();
     const unlocked = s.floors.filter((f) => f.unlocked).length;
-    this.layout = computeLayout(unlocked, BALANCE.floors.length);
+    this.layout = computeLayout(unlocked, werkFloors(s).length);
     const lay = this.layout;
     this.tower.x = this.towerX;
     this.roof.y = lay.construction ? lay.constructionY - L.roofH : lay.floorY(unlocked - 1) - L.roofH;
@@ -257,7 +285,9 @@ export class World {
 
   /** Winter decoration from the Advent calendar (December, setting on). */
   private applyDecor(force: boolean) {
-    const set = visibleDecor(this.store.state, this.store.advent);
+    // the Advent decoration belongs to the Manufaktur; the Kontor keeps the snowfall only
+    const all = visibleDecor(this.store.state, this.store.advent);
+    const set = this.art.id === 'manufaktur' ? all : new Set([...all].filter((d) => d === 'schneefall'));
     const key = [...set].sort().join(',');
     if (!force && key === this.decorKey) return;
     this.decorKey = key;
@@ -384,7 +414,7 @@ export class World {
 
   private slotTap(id: StationId) {
     if (this.dragging) return;
-    const m = managerOf(this.store.state, id);
+    const m = managerOf(this.ws(), id);
     if (m && m.skillCooldown <= 0 && m.skillActive <= 0) {
       if (this.store.skill(m.id)) {
         const p = this.slotWorldPos(id);
@@ -428,12 +458,19 @@ export class World {
     dt = Math.min(dt, 0.1);
     const store = this.store;
     store.frame();
-    const s = store.state;
+    if (store.shownWerk !== this.shown) {
+      this.shown = store.shownWerk;
+      this.art = this.shown === 'kontor' ? KONTOR_WERK_ART : MANUFAKTUR_ART;
+      this.buildScene();
+      this.initialScrollDone = false;
+      this.relayout(true);
+    }
+    const s = this.ws();
     const unlocked = s.floors.filter((f) => f.unlocked).length;
-    const city = currentCity(s);
+    const city = currentCity(store.state);
     if (city.id !== this.cityId) {
       this.cityId = city.id;
-      this.landscape.skyline = city.skyline;
+      this.landscape.skyline = this.art.id === 'manufaktur' ? city.skyline : null;
       this.roof.setCity(city, city.id === 'stammhaus' ? 0 : 1);
       this.relayout(true);
     }
@@ -493,7 +530,7 @@ export class World {
   }
 
   private syncHud() {
-    const s = this.store.state;
+    const s = this.ws();
     const flow = analyzeFlow(s);
     this.flowCache.bottleneck = flow.bottleneck;
     const notation = s.settings.notation;
@@ -520,8 +557,8 @@ export class World {
     }
     const next = s.floors.findIndex((f) => !f.unlocked);
     if (next >= 0) {
-      const cost = floorUnlockCost(next);
-      const need = crownsMissingFor(s, next) > 0 ? (BALANCE.floors[next] as FloorDef).crowns ?? 0 : 0;
+      const cost = floorUnlockCost(next, s);
+      const need = crownsMissingFor(s, next) > 0 ? (werkFloors(s)[next] as FloorDef).crowns ?? 0 : 0;
       this.construction.sync(next, formatMoney(cost, notation), need === 0 && s.money.gte(cost), need);
     }
     const ls = liftStats(s);
@@ -538,7 +575,7 @@ export class World {
     // vans
     const sh = shipStats(s);
     while (this.vans.length < sh.vans) {
-      const v = new Van();
+      const v = new Van(this.art);
       this.vans.push(v);
       this.vanLayer.addChild(v);
     }
@@ -546,7 +583,7 @@ export class World {
   }
 
   private animate(dt: number) {
-    const s = this.store.state;
+    const s = this.ws();
     const alpha = this.store.alpha;
     const ddt = BALANCE.dt * alpha;
     this.sky.update(dt, this.scrollY / Math.max(1, this.layout.total * this.scale));
@@ -620,7 +657,7 @@ export class World {
     }
     this.vanLayer.sortableChildren = true;
     // golden bean
-    const ga = s.golden.active;
+    const ga = this.store.state.golden.active;
     if (ga) {
       const g = this.golden;
       const w = this.app.screen.width;

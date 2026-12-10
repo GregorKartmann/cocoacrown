@@ -14,7 +14,10 @@ export interface OfflineReport {
   /** Time actually simulated after the cap (s). */
   simulatedSeconds: number;
   capped: boolean;
+  /** Money earned, the Hafen-Kontor's trains included. */
   earned: Decimal;
+  /** Of that, from the Hafen-Kontor (0.21.0). */
+  kontorEarned: Decimal;
   produced: Decimal;
   /** Bottleneck by theory at the end of the absence. */
   bottleneck: Stage;
@@ -45,6 +48,7 @@ export function simulateOffline(s: GameState, awaySeconds: number): OfflineRepor
     vansIdleSeconds: 0,
     researchDone: [],
   };
+  const kontorBefore = s.kontor.earned;
   if (simulated > 0) {
     const dt = Math.max(BALANCE.dt, simulated / cfg.maxSteps);
     const ctx = { events: null, offline: true, report: acc };
@@ -59,12 +63,15 @@ export function simulateOffline(s: GameState, awaySeconds: number): OfflineRepor
   // The lab keeps working for the whole absence, not just the credited part.
   if (away > simulated) advanceResearch(s, away - simulated, { events: null, offline: true, report: acc });
   const automated = s.floors.some((f) => f.unlocked && f.managerId) && !!s.lift.managerId && !!s.ship.managerId;
+  // a brand sale cannot happen while away, so the Kontor's run total only grew
+  const kontorEarned = s.kontor.earned.sub(kontorBefore).max(0);
   return {
     researchDone: acc.researchDone,
     awaySeconds: away,
     simulatedSeconds: simulated,
     capped: away > simulated,
-    earned: acc.earned,
+    earned: acc.earned.add(kontorEarned),
+    kontorEarned,
     produced: acc.produced,
     bottleneck: analyzeFlow(s).bottleneck,
     floorStallShare: acc.floorStallSeconds.map((x) => (simulated > 0 ? Math.min(1, x / simulated) : 0)),

@@ -242,6 +242,26 @@ export interface CitySave {
   ranks: Record<ResearchId, number>;
   /** Lab work that pauses with the city. */
   active: { id: ResearchId | MasterId; remaining: number; total: number } | null;
+  /** The city's Hafen-Kontor (0.21.0; missing in saves of older cities: starts fresh). */
+  kontor?: KontorState;
+}
+
+/**
+ * Hafen-Kontor (0.21.0), the second works: floors, winch and trains run on the
+ * Manufaktur's engine (sim/kontor.ts gives it a view of the state). Managers
+ * here belong to the Kontor only.
+ */
+export interface KontorState {
+  floors: FloorState[];
+  lift: LiftState;
+  ship: ShipState;
+  managers: Manager[];
+  hires: { floor: number; lift: number; ship: number };
+  nextManagerId: number;
+  /** Goods value delivered to the Manufaktur in this run (drives the Rohstoffbonus). */
+  delivered: Decimal;
+  /** Money the trains brought in this run. */
+  earned: Decimal;
 }
 
 export interface FilialenState {
@@ -373,6 +393,12 @@ export interface GameState {
   daily: DailyState;
   winter: WinterState;
   silvester: SilvesterState;
+  /** Hafen-Kontor of the current city (0.21.0, save version 15). */
+  kontor: KontorState;
+  /** Player-wide Kontor facts: intro seen, best Rohstoffbonus level reached. */
+  kontorInfo: { seen: boolean; bestLevel: number };
+  /** Only on the Kontor's view of the state (sim/kontor.ts), never saved. */
+  werk?: 'kontor';
   contracts: ContractsState;
   /** Levels of the player's holding (0.16.0), kept with the save so the bonuses also work offline. */
   holding: { levels: Partial<Record<'produktion' | 'logistik' | 'vertrieb' | 'forschung', number>>; name: string | null };
@@ -398,6 +424,8 @@ export type SimEvent =
 export interface SimContext {
   /** Collects events for visuals; null when running headless/offline. */
   events: SimEvent[] | null;
+  /** The Hafen-Kontor's events (0.21.0); null or missing = not collected. */
+  kontorEvents?: SimEvent[] | null;
   /** Offline catch-up: no golden beans, no taps. */
   offline: boolean;
   /** Optional accounting used for the offline report. */

@@ -4,7 +4,11 @@ import { BONUS_INFO, FLOOR_FLAVOR, bonusTitle } from '../../config/content';
 import { formatMoney, formatMultiplier, formatNumber, formatRate } from '../../core/format';
 import { quoteUpgrade } from '../../sim/actions';
 import { currentCity } from '../../config/filialen';
-import { analyzeFlow, crownsAvailable, crownsMissingFor, earningsToCrowns, floorIndex, floorStatsAt, floorUnlockCost, liftStatsAt, managerOf, nextFloorMilestone, nextLogisticsMilestone, previousMilestoneLevel, shipStatsAt, oberhausFactor } from '../../sim/formulas';
+import { analyzeFlow, crownsAvailable, crownsMissingFor, earningsToCrowns, floorIndex, floorStatsAt, floorUnlockCost, liftConfig, liftStatsAt, managerOf, nextFloorMilestone, nextLogisticsMilestone, previousMilestoneLevel, shipConfig, shipStatsAt, oberhausFactor, werkFloors } from '../../sim/formulas';
+import { KONTOR_FLAVOR } from '../../config/kontor';
+import { KONTOR_WERK_ART } from '../../render/werkArt';
+import { artUrl } from '../../render/assets';
+import { rohstoffFactor, rohstoffLevel } from '../../sim/kontor';
 import type { BuyMode, StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
 import { Sheet } from './Hud';
@@ -22,13 +26,19 @@ function Row({ k, now, next }: { k: string; now: string; next?: string }) {
   );
 }
 
-function milestoneText(m: Milestone | LogisticsMilestone, kind: 'floor' | 'lift' | 'ship'): string {
+/** Product picture of a floor: the Manufaktur's icon, or the Kontor's painted product (0.21.0). */
+function FloorIcon({ floor, kontor, size }: { floor: number; kontor: boolean; size: number }) {
+  if (!kontor) return <IconProduct floor={floor} size={size} />;
+  return <img src={artUrl(KONTOR_WERK_ART.floors[floor].product)} alt="" style={{ width: size, height: size, objectFit: 'contain' }} draggable={false} />;
+}
+
+function milestoneText(m: Milestone | LogisticsMilestone, kind: 'floor' | 'lift' | 'ship', kontor = false): string {
   const parts: string[] = [];
   if ('effect' in m) parts.push(m.effect === 'speed' ? `Tempo ${formatMultiplier(m.factor)}` : `Menge ${formatMultiplier(m.factor)}`);
   if ('capacity' in m && m.capacity) parts.push(`Kapazität ${formatMultiplier(m.capacity)}`);
   if ('speed' in m && m.speed) parts.push(`Tempo ${formatMultiplier(m.speed)}`);
   if ('worker' in m && m.worker) parts.push('+1 Arbeiter');
-  if ('vehicle' in m && m.vehicle) parts.push('+1 Lieferwagen');
+  if ('vehicle' in m && m.vehicle) parts.push(kontor ? '+1 Zug' : '+1 Lieferwagen');
   if ('tier' in m && m.tier) parts.push(kind === 'floor' ? 'neue Maschinenstufe' : 'neue Ausbaustufe');
   return parts.join(' · ');
 }
@@ -36,7 +46,9 @@ function milestoneText(m: Milestone | LogisticsMilestone, kind: 'floor' | 'lift'
 export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClose: () => void; onManagers: (id: StationId) => void }) {
   useGameVersion();
   const store = useStore();
-  const s = store.state;
+  // the works on screen: the Manufaktur, or the Hafen-Kontor's view of the state (0.21.0)
+  const s = store.view;
+  const kontor = store.shownWerk === 'kontor';
   const n = s.settings.notation;
   const mode = s.settings.buyMode;
   const q = quoteUpgrade(s, id, mode);
@@ -57,32 +69,36 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
     const a = liftStatsAt(s, s.lift.level);
     const b = liftStatsAt(s, s.lift.level + levels);
     level = s.lift.level;
-    title = 'Lastenaufzug';
+    title = kontor ? 'Speicherwinde' : 'Lastenaufzug';
     sub = `Level ${level} · Transport`;
     icon = <IconLift size={40} />;
-    flavor = 'Fährt nach oben, lädt Etage für Etage und kehrt um, sobald er voll ist. Mehr Etagen bedeuten längere Fahrten.';
+    flavor = kontor
+      ? 'Die Winde zieht die Lastplattform am Speicher hinauf, lädt Etage für Etage und lässt sie in die Verladehalle hinab.'
+      : 'Fährt nach oben, lädt Etage für Etage und kehrt um, sobald er voll ist. Mehr Etagen bedeuten längere Fahrten.';
     rows = (
       <>
         <Row k="Ladung pro Fahrt" now={formatMoney(a.capacity, n)} next={formatMoney(b.capacity, n)} />
         <Row k="Fahrzeit bis oben" now={`${formatNumber(a.tripTime, n, 1)} s`} next={`${formatNumber(b.tripTime, n, 1)} s`} />
         {oberhausFactor(s) > 1 && <Row k="Oberhaus-Ausbau" now={formatMultiplier(oberhausFactor(s))} />}
         <Row k="Transportleistung" now={formatRate(a.rate, n)} next={formatRate(b.rate, n)} />
-        <Row k="Versandlager" now={formatMoney(a.depotCap, n)} next={formatMoney(b.depotCap, n)} />
+        <Row k={kontor ? 'Verladehalle' : 'Versandlager'} now={formatMoney(a.depotCap, n)} next={formatMoney(b.depotCap, n)} />
       </>
     );
-    ms = { next: nextLogisticsMilestone(level, BALANCE.lift.milestones), prev: previousMilestoneLevel(level, BALANCE.lift.milestones), kind: 'lift' };
+    ms = { next: nextLogisticsMilestone(level, liftConfig(s).milestones), prev: previousMilestoneLevel(level, liftConfig(s).milestones), kind: 'lift' };
     bottleneck = flow.bottleneck === 'lift';
   } else if (id === 'ship') {
     const a = shipStatsAt(s, s.ship.level);
     const b = shipStatsAt(s, s.ship.level + levels);
     level = s.ship.level;
-    title = 'Versand';
-    sub = `Level ${level} · Lieferwagen-Flotte`;
+    title = kontor ? 'Güterzug' : 'Versand';
+    sub = kontor ? `Level ${level} · Züge zur Manufaktur` : `Level ${level} · Lieferwagen-Flotte`;
     icon = <IconTruck size={44} />;
-    flavor = 'Die Lieferwagen holen Ware aus dem Versandlager und verkaufen sie in der Stadt. Erst dort entsteht Geld.';
+    flavor = kontor
+      ? 'Die Züge bringen den Rohkakao aus der Verladehalle zur Manufaktur. Jede Ladung wird bezahlt und zählt für den Rohstoffbonus.'
+      : 'Die Lieferwagen holen Ware aus dem Versandlager und verkaufen sie in der Stadt. Erst dort entsteht Geld.';
     rows = (
       <>
-        <Row k="Lieferwagen" now={`${a.vans}`} next={`${b.vans}`} />
+        <Row k={kontor ? 'Züge' : 'Lieferwagen'} now={`${a.vans}`} next={`${b.vans}`} />
         <Row k="Ladung pro Runde" now={formatMoney(a.capacity, n)} next={formatMoney(b.capacity, n)} />
         <Row k="Rundfahrt" now={`${formatNumber(a.roundTrip, n, 1)} s`} next={`${formatNumber(b.roundTrip, n, 1)} s`} />
         <Row k="Verkaufsleistung" now={formatRate(a.rate, n)} next={formatRate(b.rate, n)} />
@@ -90,19 +106,20 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
         {oberhausFactor(s) > 1 && <Row k="Oberhaus-Ausbau" now={formatMultiplier(oberhausFactor(s))} />}
       </>
     );
-    ms = { next: nextLogisticsMilestone(level, BALANCE.shipping.milestones), prev: previousMilestoneLevel(level, BALANCE.shipping.milestones), kind: 'ship' };
+    ms = { next: nextLogisticsMilestone(level, shipConfig(s).milestones), prev: previousMilestoneLevel(level, shipConfig(s).milestones), kind: 'ship' };
     bottleneck = flow.bottleneck === 'ship';
   } else {
     const i = floorIndex(id);
-    const def = BALANCE.floors[i];
+    const def = werkFloors(s)[i];
     const f = s.floors[i];
     level = f.level;
     const a = floorStatsAt(s, i, level);
     const b = floorStatsAt(s, i, level + levels);
     title = def.productPlural;
     sub = `Etage ${i + 1} · ${def.machine} · Level ${level}`;
-    icon = <IconProduct floor={i} size={42} />;
-    flavor = FLOOR_FLAVOR[i];
+    icon = <FloorIcon floor={i} kontor={kontor} size={42} />;
+    flavor = kontor ? KONTOR_FLAVOR[i] : FLOOR_FLAVOR[i];
+    const raw = !kontor && rohstoffLevel(s) > 0 ? rohstoffFactor(s) : 0;
     rows = (
       <>
         <Row k="Menge pro Zyklus" now={`${formatNumber(a.unitsPerCycle, n, 0)} Stk.`} next={`${formatNumber(b.unitsPerCycle, n, 0)} Stk.`} />
@@ -112,6 +129,7 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
         <Row k="Produktion" now={formatRate(a.rate, n)} next={formatRate(b.rate, n)} />
         <Row k="Zwischenlager" now={formatMoney(a.bufferCap, n)} next={formatMoney(b.bufferCap, n)} />
         <Row k="Arbeiter" now={`${a.workers}`} next={`${b.workers}`} />
+        {raw > 0 && <Row k="Rohstoffbonus (Kontor)" now={formatMultiplier(raw)} />}
       </>
     );
     ms = { next: nextFloorMilestone(level), prev: previousMilestoneLevel(level, BALANCE.floorMilestones), kind: 'floor' };
@@ -140,7 +158,7 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
           <div className="milestone">
             <div className="m-text">
               <b>Level {ms.next.level}</b>
-              {milestoneText(ms.next, ms.kind)}
+              {milestoneText(ms.next, ms.kind, kontor)}
               <div className="bar gold">
                 <i style={{ width: `${Math.max(0, Math.min(1, msFrac)) * 100}%` }} />
               </div>
@@ -199,18 +217,19 @@ export function StationSheet({ id, onClose, onManagers }: { id: StationId; onClo
 export function UnlockSheet({ floor, onClose }: { floor: number; onClose: () => void }) {
   useGameVersion();
   const store = useStore();
-  const s = store.state;
+  const s = store.view;
+  const kontor = store.shownWerk === 'kontor';
   const n = s.settings.notation;
-  const def = BALANCE.floors[floor] as FloorDef | undefined;
-  if (!def || s.floors[floor].unlocked) return null;
-  const cost = floorUnlockCost(floor);
+  const def = werkFloors(s)[floor] as FloorDef | undefined;
+  if (!def || !s.floors[floor] || s.floors[floor].unlocked) return null;
+  const cost = floorUnlockCost(floor, s);
   const st = floorStatsAt(s, floor, 1);
   const crownsMissing = crownsMissingFor(s, floor);
   const can = s.money.gte(cost) && crownsMissing === 0;
   const prevUnlocked = floor === 0 || s.floors[floor - 1].unlocked;
   return (
-    <Sheet title={`Etage ${floor + 1}: ${def.productPlural}`} sub={def.machine} icon={<IconProduct floor={floor} size={42} />} onClose={onClose}>
-      <p className="flavor">{FLOOR_FLAVOR[floor]}</p>
+    <Sheet title={`Etage ${floor + 1}: ${def.productPlural}`} sub={def.machine} icon={<FloorIcon floor={floor} kontor={kontor} size={42} />} onClose={onClose}>
+      <p className="flavor">{kontor ? KONTOR_FLAVOR[floor] : FLOOR_FLAVOR[floor]}</p>
       <table className="stats">
         <tbody>
           <Row k="Wert pro Stück" now={formatMoney(def.unitValue, n)} />
@@ -225,7 +244,7 @@ export function UnlockSheet({ floor, onClose }: { floor: number; onClose: () => 
         </p>
       ) : (
         <p className="flavor" style={{ marginTop: 10 }}>
-          Achtung: Jede neue Etage verlängert die Fahrt des Aufzugs. Behalte die Logistik im Blick.
+          Achtung: Jede neue Etage verlängert die Fahrt {kontor ? 'der Winde' : 'des Aufzugs'}. Behalte die Logistik im Blick.
         </p>
       )}
       {def.crowns ? (

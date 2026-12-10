@@ -31,6 +31,7 @@ import { RESEARCH } from '../config/research';
 import { updateRecords } from './goals';
 import { scheduleGolden } from './sim';
 import { nextRandom, randomInt, weightedPick } from './rng';
+import { freshKontor, isKontor, restartKontor } from './kontor';
 import type { BuyMode, CitySave, GameState, Manager, ManagerCategory, SimContext, StationId } from './types';
 
 /* ------------------------------------------------------------------------- */
@@ -47,7 +48,7 @@ export interface UpgradeQuote {
 }
 
 export function quoteUpgrade(s: GameState, station: StationId, mode: BuyMode): UpgradeQuote {
-  const p = costParams(station);
+  const p = costParams(station, s);
   const level = stationLevel(s, station);
   const factor = costFactor(s, station);
   const remaining = Math.max(0, p.maxLevel - level);
@@ -84,20 +85,24 @@ export function unlockFloor(s: GameState, i: number): boolean {
   if (!f || f.unlocked) return false;
   if (i > 0 && !s.floors[i - 1].unlocked) return false;
   if (crownsMissingFor(s, i) > 0) return false;
-  const cost = floorUnlockCost(i);
+  const cost = floorUnlockCost(i, s);
   if (s.money.lt(cost)) return false;
   s.money = s.money.sub(cost);
   f.unlocked = true;
-  f.level = startFloorLevel(s, i);
+  const kontor = isKontor(s);
+  f.level = kontor ? 1 : startFloorLevel(s, i);
   addResearchPoints(s, POINTS.floor);
-  checkContractsOpen(s);
-  checkLabOpen(s);
+  if (!kontor) {
+    checkContractsOpen(s);
+    checkLabOpen(s);
+  }
   updateRecords(s);
   // A manager who ran this floor before the last brand sale returns on their own.
   const station = `f${i}` as StationId;
   const back = s.managers.find((m) => m.home === station && !m.assignedTo);
   if (back) assignManager(s, back.id, station);
   for (const m of s.managers) if (m.home === station) m.home = null;
+  if (kontor) return true;
   if (i === PRESTIGE_FLOOR) noteFloor5(s);
   if (i === 7 && s.prestige.runs > 0) {
     const t = s.stats.playSeconds - s.prestige.runStartPlay;
@@ -304,6 +309,7 @@ export function sellBrand(s: GameState): number {
   s.lift = freshLift();
   s.ship = freshShip();
   for (const m of s.managers) if (m.assignedTo) setStationManager(s, m.assignedTo, m.id);
+  restartKontor(s);
   s.boosts = keptBoosts(s);
   s.golden = { nextIn: BALANCE.golden.firstSpawn, active: null };
   applyRunStart(s);
@@ -355,6 +361,7 @@ function stashCity(s: GameState): void {
     runPlay: Math.max(0, s.stats.playSeconds - s.prestige.runStartPlay),
     ranks: { ...s.research.ranks },
     active: s.research.active ? { ...s.research.active } : null,
+    kontor: s.kontor,
   };
 }
 
@@ -374,6 +381,8 @@ function restoreCity(s: GameState, c: CitySave): void {
   s.prestige.runStartPlay = s.stats.playSeconds - c.runPlay;
   s.research.ranks = { ...c.ranks };
   s.research.active = c.active ? { ...c.active } : null;
+  // a city paused before 0.21.0 gets its Hafen-Kontor now
+  s.kontor = c.kontor ?? freshKontor([], { floor: 0, lift: 0, ship: 0 }, s.kontor.nextManagerId);
 }
 
 /**
@@ -388,6 +397,14 @@ function freshCity(s: GameState): void {
   const take = Math.round(starValue(s, 'belegschaft'));
   const best = [...s.managers].sort((a, b) => b.rarity - a.rarity).slice(0, take);
   const stay: StationId[] = ['f0', 'lift', 'ship'];
+  // the Hafen-Kontor starts over too; the same number of its best managers come along
+  const k = s.kontor;
+  const kBest = [...k.managers].sort((a, b) => b.rarity - a.rarity).slice(0, take);
+  const kNext = { n: k.nextManagerId };
+  const kManagers = kBest.map((m) => ({ ...m, look: { ...m.look }, id: `m${kNext.n++}`, assignedTo: null, home: null, skillActive: 0, skillCooldown: 0 }));
+  const kHires = { floor: 0, lift: 0, ship: 0 };
+  for (const m of kManagers) kHires[m.category] += 1;
+  s.kontor = freshKontor(kManagers, kHires, kNext.n);
   s.managers = best.map((m) => {
     const station = m.assignedTo ?? m.home;
     return {

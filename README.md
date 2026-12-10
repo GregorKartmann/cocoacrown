@@ -4,7 +4,7 @@
 
 Der Branch `gh-pages` enthält den fertigen Build (`npm run build` → `dist/`).
 
-Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.20.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen dem Advent-Event „Lebkuchen-Manufaktur“ und dem Silvester-Event „Feuerwerk-Werkstatt“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden (Fabrik besuchen, Daumen hoch, tägliche Geschenk-Boosts) und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
+Idle-Tycoon-Spiel als Webapp und installierbare PWA. Version 0.21.0 mit gemaltem Asset-Pack, Prestige („Marke verkaufen“ gegen Kronen) samt Kronen-Schatzkammer, Lieferverträgen, Rezeptlabor (Forschung) mit Meisterbuch, Filialen in Brüssel, Zürich und Wien als zweiter Prestige-Ebene (jede Stadt behält ihre eigene Fabrik, Wechseln jederzeit), 114 Erfolgen in fünf Medaillenstufen bis Platin und Diamant, Tageszielen dem Advent-Event „Lebkuchen-Manufaktur“ und dem Silvester-Event „Feuerwerk-Werkstatt“: die Manufaktur mit zehn Produktionsetagen (Etage 9 und 10 öffnen sich erst mit genug Kronen), Lastenaufzug, Lieferwagen, Managern, Aufträgen, Goldener Kakaobohne, Offline-Progression, lokalen Spielständen und optionalem Cloud-Spielstand (Login mit Google oder Discord über Supabase) sowie Freunden (Fabrik besuchen, Daumen hoch, tägliche Geschenk-Boosts) und Holdings mit gemeinsamen Stufen. Datenschutzerklärung und Impressum liegen unter `datenschutz.html` und `impressum.html`; angemeldete Spieler können ihre Daten herunterladen und ihr Konto selbst löschen.
 
 ## Starten
 
@@ -59,6 +59,17 @@ Advent-Event testen: `?debug=1&advent=2026-12-06` (optional mit Uhrzeit `2026-12
 
 Silvester-Event testen: `?debug=1&advent=2026-12-31T23:58` oder `2027-01-01`. Vom 27. Dezember bis 6. Januar läuft die Feuerwerk-Werkstatt (Tag 1–11, die Saison trägt das Jahr des Dezembers), bis 10. Januar bleibt der Knopf als Rückblick sichtbar. Logik in `src/sim/silvester.ts`, Zahlen und Glücksbringer in `src/config/silvester.ts`.
 
+## Notfall: zurück auf 0.20
+
+Vor dem zweiten Werk (0.21.0) ist der Stand von 0.20.0 gesichert:
+
+- `backup-0.20.0`: Quellcode von 0.20.0, `backup-deploy-0.20.0`: die veröffentlichten Dateien von 0.20.0 (gh-pages).
+- `notfall-0.20.1`: 0.20.0 plus eine Änderung beim Laden. Ein Spielstand der Version 15 (0.21) wird wie Version 14 gelesen; der neueste davon bleibt in `localStorage` (`cocoa-crown:save-v15`) liegen, damit der Kontor-Fortschritt mit dem nächsten Update zurückkommen kann. Ein einfacher Rücksprung auf 0.20.0 würde dagegen alle Spielstände ablehnen, die schon mit 0.21 gespeichert wurden.
+
+Rückkehr: `notfall-0.20.1` auschecken, `npm ci && npm run build`, den Inhalt von `dist/` wie bei jeder Veröffentlichung auf `gh-pages` legen (`.nojekyll` dazu, committen, pushen; kein Force-Push nötig). Eine Datenbank-Änderung gibt es mit 0.21 nicht.
+
+Damit das funktioniert, ändert 0.21 den Spielstand nur additiv (neue Schlüssel `kontor`, `kontorInfo`, in pausierten Städten `kontor`); die Kontor-Manager stehen in `kontor.managers`, nicht bei denen der Manufaktur.
+
 ## Grafiken aktualisieren
 
 ```bash
@@ -78,6 +89,7 @@ python3 -I scripts/prepare-floors910.py <Pfad/zu/Cocoa_Crown_Etagen_09_10> .
 python3 -I scripts/prepare-medals.py <medaille_platin.png> <medaille_diamant.png> .
 python3 -I scripts/prepare-011.py <Pfad/zu/Cocoa_Crown_0_11> .
 python3 -I scripts/prepare-silvester.py <Pfad/zu/Cocoa_Crown_Silvester> .
+python3 -I scripts/prepare-kontor.py <Pfad/zu/Cocoa_Crown_Hafenkontor> .
 ```
 
 ## Cloud-Spielstand (ab 0.13.0)
@@ -143,6 +155,18 @@ Jede Version bekommt einen Eintrag ganz oben in `src/config/patchnotes.ts` (Tite
 - Im Spiel: Einstellungen → Konto & Cloud-Spielstand → „Meine Daten herunterladen“ (JSON-Datei) und „Konto löschen“ (wahlweise auch den Spielstand auf dem Gerät).
 - Ohne Anmeldung stellt die App nur Anfragen an die eigene Adresse; der Browser-Test „Datenschutz“ prüft das.
 - Im Supabase-Dashboard: Authentication → Audit Logs → „Disable writing auth audit logs to project database“ einschalten, damit IP-Adressen nicht dauerhaft in der Datenbank liegen.
+
+## Hafen-Kontor (ab 0.21.0)
+
+Das zweite Werk. Es öffnet nach dem ersten Markenverkauf; oben links wechselt man zwischen Manufaktur und Kontor (die App startet immer in der Manufaktur).
+
+- **Technik:** Das Kontor läuft auf derselben Simulation wie die Manufaktur. `kontorView(s)` (`src/sim/kontor.ts`) ist eine Sicht auf den Spielstand, in der Etagen, Winde (Aufzug), Züge (Versand) und Manager die des Kontors sind (`s.kontor`); Geld, Boosts und Statistik bleiben gemeinsam. Formeln, Simulation und Aktionen prüfen `s.werk === 'kontor'`: eigene Zahlen (`src/config/kontor.ts`), keine Boni aus Labor, Städten und Schatzkammer, keine Lieferverträge und Rekorde. Die Kronen wirken auf den Zugpreis.
+- **Darstellung:** Die Szene nimmt die Grafiken aus `src/render/werkArt.ts` (`MANUFAKTUR_ART`, `KONTOR_WERK_ART`) und wird beim Wechsel neu aufgebaut.
+- **Rohstoffbonus:** zählt den Warenwert, den die Züge im laufenden Durchlauf geliefert haben. Stufe n ab 4.000 · 10^(n−1), je Stufe +15 % Menge auf allen Etagen der Manufaktur. Erfolgsreihe „Rohstoffbonus“ (Stufe 1/3/5/7/10).
+- **Markenverkauf und Städte:** Das Kontor beginnt neu, seine Manager bleiben (die der Etagen 2–5 kehren zurück, wenn die Etage wieder steht). Jede Stadt hat ihr eigenes Kontor; eine neue Stadt beginnt mit einem frischen, dahin kommen so viele der besten Kontor-Manager mit wie bei der Manufaktur.
+- **Balancing:** Bot-Kampagnen im zweiten Durchlauf (7 Kronen, zwei Stunden): Wer dem Kontor 10–25 % der Einnahmen gibt, hat Etage 2 nach 7–10 min, Etage 3 nach 16–21, Etage 4 nach 25–58 und Etage 5 nach 65–80 min; das Kontor bringt 8–10 % der Einnahmen, der Rohstoffbonus erreicht Stufe 7 und der Durchlauf verdient 35–40 % mehr als ohne Kontor. Die 5. Etage der Manufaktur kommt so früh wie ohne.
+- **Spielstand:** Version 15, nur neue Schlüssel (`kontor`, `kontorInfo`, in pausierten Städten `kontor`), siehe „Notfall: zurück auf 0.20“.
+- **Grafiken:** 46 Bilder unter `src/assets/art/kontor/`, vorbereitet mit `python3 -I scripts/prepare-kontor.py <Pfad/zu/Cocoa_Crown_Hafenkontor> .`
 
 ## Feuerwerk-Werkstatt (ab 0.20.0)
 

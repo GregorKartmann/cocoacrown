@@ -507,6 +507,190 @@
   "h": 320,
   "w": 314
  },
+ "kontor/effekte/bohnenstrom": {
+  "h": 146,
+  "w": 152
+ },
+ "kontor/effekte/spreuflug": {
+  "h": 58,
+  "w": 152
+ },
+ "kontor/effekte/staubwolke": {
+  "h": 119,
+  "w": 152
+ },
+ "kontor/figuren/hafenarbeiter": {
+  "h": 189,
+  "w": 134
+ },
+ "kontor/figuren/hafenmeister_portrait": {
+  "h": 205,
+  "w": 198
+ },
+ "kontor/figuren/kontorvorsteherin": {
+  "h": 392,
+  "w": 246
+ },
+ "kontor/figuren/kontorvorsteherin_portrait": {
+  "h": 192,
+  "w": 191
+ },
+ "kontor/figuren/laufposen/hafenarbeiter_01": {
+  "h": 220,
+  "w": 140
+ },
+ "kontor/figuren/laufposen/hafenarbeiter_02": {
+  "h": 220,
+  "w": 140
+ },
+ "kontor/figuren/laufposen/hafenarbeiter_03": {
+  "h": 220,
+  "w": 140
+ },
+ "kontor/figuren/laufposen/sortiererin_01": {
+  "h": 220,
+  "w": 140
+ },
+ "kontor/figuren/laufposen/sortiererin_02": {
+  "h": 220,
+  "w": 140
+ },
+ "kontor/figuren/laufposen/sortiererin_03": {
+  "h": 220,
+  "w": 140
+ },
+ "kontor/figuren/sortiererin": {
+  "h": 214,
+  "w": 129
+ },
+ "kontor/gebaeude/dampflok_gueterwagen": {
+  "h": 125,
+  "w": 350
+ },
+ "kontor/gebaeude/hafenkulisse": {
+  "h": 630,
+  "w": 630
+ },
+ "kontor/gebaeude/lastplattform": {
+  "h": 150,
+  "w": 236
+ },
+ "kontor/gebaeude/speicher_giebel": {
+  "h": 246,
+  "w": 415
+ },
+ "kontor/gebaeude/vordergrund_deko": {
+  "h": 457,
+  "w": 422
+ },
+ "kontor/gebaeude/winde": {
+  "h": 164,
+  "w": 246
+ },
+ "kontor/gebaeude/windenerker": {
+  "h": 400,
+  "w": 220
+ },
+ "kontor/hintergruende/anlandung": {
+  "h": 512,
+  "w": 1024
+ },
+ "kontor/hintergruende/klimaspeicher": {
+  "h": 512,
+  "w": 1024
+ },
+ "kontor/hintergruende/mischkammer": {
+  "h": 512,
+  "w": 1024
+ },
+ "kontor/hintergruende/reinigung": {
+  "h": 512,
+  "w": 1024
+ },
+ "kontor/hintergruende/sortierung": {
+  "h": 512,
+  "w": 1024
+ },
+ "kontor/hintergruende/verladehalle": {
+  "h": 512,
+  "w": 1024
+ },
+ "kontor/maschinen/dampfkran": {
+  "h": 315,
+  "w": 338
+ },
+ "kontor/maschinen/holzsilos": {
+  "h": 365,
+  "w": 338
+ },
+ "kontor/maschinen/mischtrommel": {
+  "h": 286,
+  "w": 338
+ },
+ "kontor/maschinen/ruettelsieb": {
+  "h": 294,
+  "w": 338
+ },
+ "kontor/maschinen/sortierband": {
+  "h": 209,
+  "w": 338
+ },
+ "kontor/oberflaeche/eroeffnung": {
+  "h": 810,
+  "w": 1440
+ },
+ "kontor/oberflaeche/kontor": {
+  "h": 189,
+  "w": 170
+ },
+ "kontor/oberflaeche/rohkakao": {
+  "h": 188,
+  "w": 181
+ },
+ "kontor/oberflaeche/rohstoffbonus": {
+  "h": 190,
+  "w": 182
+ },
+ "kontor/produkte/edelbohnen": {
+  "h": 107,
+  "w": 134
+ },
+ "kontor/produkte/fass_hausmischung": {
+  "h": 154,
+  "w": 126
+ },
+ "kontor/produkte/gereifte_bohnen": {
+  "h": 122,
+  "w": 134
+ },
+ "kontor/produkte/gereinigte_bohnen": {
+  "h": 95,
+  "w": 134
+ },
+ "kontor/produkte/rohkakao_jutesack": {
+  "h": 154,
+  "w": 118
+ },
+ "kontor/requisiten/messinstrumente": {
+  "h": 246,
+  "w": 210
+ },
+ "kontor/requisiten/probenschale": {
+  "h": 142,
+  "w": 246
+ },
+ "kontor/requisiten/rezeptpult": {
+  "h": 208,
+  "w": 246
+ },
+ "kontor/requisiten/sackstapel": {
+  "h": 232,
+  "w": 246
+ },
+ "kontor/requisiten/spreukoerbe": {
+  "h": 216,
+  "w": 246
+ },
  "logistik/lastenaufzug": {
   "h": 360,
   "w": 248

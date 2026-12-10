@@ -19,7 +19,9 @@ import { DEV_STATUS, APP_VERSION } from '../devStatus';
 export function OverviewSheet({ onClose, onStation }: { onClose: () => void; onStation: (id: StationId) => void }) {
   useGameVersion();
   const store = useStore();
-  const s = store.state;
+  // the works on screen (0.21.0: also the Hafen-Kontor)
+  const s = store.view;
+  const kontor = store.shownWerk === 'kontor';
   const n = s.settings.notation;
   const flow = analyzeFlow(s);
   const mode = s.settings.buyMode;
@@ -31,10 +33,11 @@ export function OverviewSheet({ onClose, onStation }: { onClose: () => void; onS
   items.push({ id: 'lift', level: s.lift.level, rate: formatRate(liftStats(s).rate, n), hasMgr: !!s.lift.managerId, hot: flow.bottleneck === 'lift' });
   items.push({ id: 'ship', level: s.ship.level, rate: formatRate(shipStats(s).rate, n), hasMgr: !!s.ship.managerId, hot: flow.bottleneck === 'ship' });
   return (
-    <Sheet title="Werksübersicht" sub="Alle Stationen auf einen Blick" icon={<IconFactory size={40} />} onClose={onClose}>
+    <Sheet title={kontor ? 'Kontor-Übersicht' : 'Werksübersicht'} sub="Alle Stationen auf einen Blick" icon={<IconFactory size={40} />} onClose={onClose}>
       <p className="flavor">
-        Dein Einkommen ist so hoch wie die langsamste Stufe: Produktion {formatRate(flow.production.mul(flow.priceFactor), n)}, Aufzug{' '}
-        {formatRate(flow.lift.mul(flow.priceFactor), n)}, Versand {formatRate(flow.ship.mul(flow.priceFactor), n)}.
+        {kontor ? 'Das Kontor liefert so viel wie die langsamste Stufe' : 'Dein Einkommen ist so hoch wie die langsamste Stufe'}: Produktion{' '}
+        {formatRate(flow.production.mul(flow.priceFactor), n)}, {kontor ? 'Winde' : 'Aufzug'} {formatRate(flow.lift.mul(flow.priceFactor), n)}, {kontor ? 'Güterzug' : 'Versand'}{' '}
+        {formatRate(flow.ship.mul(flow.priceFactor), n)}.
         {flow.priceFactor !== 1 && ` Verkaufspreis ×${formatNumber(flow.priceFactor, n, 2)}.`}
       </p>
       <div className="buy-modes">
@@ -49,7 +52,7 @@ export function OverviewSheet({ onClose, onStation }: { onClose: () => void; onS
         return (
           <div key={it.id} className="mgr-card" style={it.hot ? { borderColor: '#b83a31', background: '#fff1ee' } : undefined}>
             <div className="info" onClick={() => onStation(it.id)} style={{ cursor: 'pointer' }}>
-              <div className="name">{stationName(it.id)}</div>
+              <div className="name">{stationName(it.id, kontor)}</div>
               Level {it.level} · {it.rate}
               {!it.hasMgr && <div style={{ color: '#b83a31' }}>Ohne Manager – läuft nur per Tipp</div>}
               {it.hot && <div style={{ color: '#b83a31', fontWeight: 700 }}>Engpass</div>}

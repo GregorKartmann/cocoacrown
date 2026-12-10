@@ -18,6 +18,9 @@ import { defaultContracts } from '../sim/contracts';
 import { freshWinter } from '../sim/winter';
 import { freshSilvester } from '../sim/silvester';
 import { IGNITER, SILVESTER_DAYS, SILVESTER_SHOP } from '../config/silvester';
+import { KONTOR_FLOORS, ROHSTOFF } from '../config/kontor';
+import { freshKontor } from '../sim/kontor';
+import type { KontorState } from '../sim/types';
 
 const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
 function strList(v: unknown): string[] {
@@ -96,6 +99,8 @@ export function toPlain(s: GameState): Record<string, unknown> {
       shop: { ...s.winter.shop },
       shopDay: { ...s.winter.shopDay },
     },
+    kontor: kontorToPlain(s.kontor),
+    kontorInfo: { ...s.kontorInfo },
     silvester: {
       ...s.silvester,
       stations: s.silvester.stations.map((f) => ({ ...f })),
@@ -207,10 +212,13 @@ const BONUSES: ManagerBonus[] = ['speed', 'yield', 'cost', 'capacity', 'price'];
 const LIFT_PHASES: LiftPhase[] = ['idle', 'up', 'stop', 'down', 'unload'];
 const VAN_PHASES: VanPhase[] = ['dock', 'out', 'back'];
 
-/** The factory of one city: floors, lift, ship and managers (also used for paused cities). */
-function decodeFactory(o: Obj) {
+/**
+ * The factory of one city: floors, lift, ship and managers (also used for
+ * paused cities and, with 5 floors, for the Hafen-Kontor).
+ */
+function decodeFactory(o: Obj, count: number = BALANCE.floors.length) {
   const floorsRaw = arr(o.floors, 'floors');
-  if (floorsRaw.length !== BALANCE.floors.length) throw new SaveError('Etagenzahl passt nicht.');
+  if (floorsRaw.length !== count) throw new SaveError('Etagenzahl passt nicht.');
   const maxLvl = BALANCE.floor.maxLevel;
   const floors = floorsRaw.map((fr, i) => {
     const f = obj(fr, `floors[${i}]`);
@@ -233,7 +241,7 @@ function decodeFactory(o: Obj) {
     level: int(l.level, 'lift.level', 1, BALANCE.lift.maxLevel),
     managerId: l.managerId === null ? null : str(l.managerId, 'lift.managerId'),
     phase: oneOf(l.phase, LIFT_PHASES, 'lift.phase'),
-    pos: num(l.pos, 'lift.pos', 0, BALANCE.floors.length),
+    pos: num(l.pos, 'lift.pos', 0, count),
     timer: num(l.timer, 'lift.timer', 0, 60),
     cargo: dec(l.cargo, 'lift.cargo'),
     request: bool(l.request, 'lift.request'),
@@ -384,6 +392,8 @@ export function fromPlain(o: Obj): GameState {
     },
     winter: decodeWinter(winterRaw),
     silvester: decodeSilvester(silvesterRaw),
+    kontor: decodeKontor(o.kontor),
+    kontorInfo: decodeKontorInfo(o.kontorInfo),
     contracts: decodeContracts(o.contracts),
     holding: decodeHolding(o.holding),
     rng: int(o.rng, 'rng', 0, 4294967295) >>> 0,
@@ -540,7 +550,35 @@ function decodeCity(v: unknown, id: string): CitySave {
     runPlay: num(o.runPlay ?? 0, 'city.runPlay', 0),
     ranks,
     active: decodeActive(o.active, ranks),
+    ...(o.kontor !== undefined ? { kontor: decodeKontor(o.kontor) } : {}),
   };
+}
+
+/** Hafen-Kontor (0.21.0); an empty object (migration from v14) is a fresh one. */
+function decodeKontor(v: unknown): KontorState {
+  const o = obj(v ?? {}, 'kontor');
+  if (o.floors === undefined) return freshKontor();
+  const { floors, lift, ship, managers } = decodeFactory(o, KONTOR_FLOORS.length);
+  const hires = obj(o.hires ?? {}, 'kontor.hires');
+  return {
+    floors,
+    lift,
+    ship,
+    managers,
+    hires: { floor: int(hires.floor ?? 0, 'kontor.hires', 0, 1e6), lift: int(hires.lift ?? 0, 'kontor.hires', 0, 1e6), ship: int(hires.ship ?? 0, 'kontor.hires', 0, 1e6) },
+    nextManagerId: int(o.nextManagerId ?? 1, 'kontor.nextManagerId', 1, Number.MAX_SAFE_INTEGER),
+    delivered: dec(o.delivered ?? '0', 'kontor.delivered'),
+    earned: dec(o.earned ?? '0', 'kontor.earned'),
+  };
+}
+
+function kontorToPlain(k: KontorState): Record<string, unknown> {
+  return { ...factoryToPlain(k), hires: { ...k.hires }, nextManagerId: k.nextManagerId, delivered: ser(k.delivered), earned: ser(k.earned) };
+}
+
+function decodeKontorInfo(v: unknown): GameState['kontorInfo'] {
+  const o = obj(v ?? {}, 'kontorInfo');
+  return { seen: o.seen === undefined ? false : bool(o.seen, 'kontorInfo.seen'), bestLevel: o.bestLevel === undefined ? 0 : int(o.bestLevel, 'kontorInfo.bestLevel', 0, ROHSTOFF.maxLevel) };
 }
 
 /** The parts of a factory that hold big numbers, as plain JSON. */
@@ -557,6 +595,7 @@ function cityToPlain(c: CitySave): Record<string, unknown> {
   return {
     ...c,
     ...factoryToPlain(c),
+    ...(c.kontor ? { kontor: kontorToPlain(c.kontor) } : {}),
     money: ser(c.money),
     hires: { ...c.hires },
     treasury: { ...c.treasury },

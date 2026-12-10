@@ -93,7 +93,7 @@ export interface FloorDecor {
   light?: number;
 }
 
-export const FLOOR_ART: {
+export interface FloorArt {
   bg: string;
   floorLine: number;
   machine: string;
@@ -105,7 +105,9 @@ export const FLOOR_ART: {
   /** A figure that always stands on the floor (foreground), x and facing. */
   extra?: { key: string; x: number; flip: boolean };
   decor?: FloorDecor[];
-}[] = [
+}
+
+export const FLOOR_ART: FloorArt[] = [
   { bg: 'hintergruende/etage_roesterei', floorLine: 447, machine: 'maschinen/trommelroester', prop: 'requisiten/roesterei_saecke', product: 'produkte/roestnibs', operator: 'figuren/arbeiter_schaufel' },
   { bg: 'hintergruende/etage_trinkkakao', floorLine: 458, machine: 'maschinen/conche', prop: 'requisiten/kakao_regal', product: 'produkte/trinkkakao', operator: 'figuren/vorarbeiter' },
   { bg: 'hintergruende/etage_veredelung', floorLine: 446, machine: 'maschinen/giessanlage', prop: 'requisiten/tafeln_tisch', product: 'produkte/schokoladentafel', operator: 'figuren/chocolatiere' },

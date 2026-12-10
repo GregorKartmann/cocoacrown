@@ -91,6 +91,7 @@ export const GOAL_ICON: Record<string, string> = {
   ruf: 'vertraege/symbole/ruf',
   deadline: 'vertraege/symbole/frist',
   lab: 'forschung/symbole/rezeptentwicklung',
+  rohstoff: 'kontor/oberflaeche/rohstoffbonus',
 };
 
 export const CATEGORIES: AchievementCategory[] = [
@@ -107,6 +108,7 @@ export const CATEGORIES: AchievementCategory[] = [
   { id: 'Rezeptlabor', name: 'Rezeptlabor', badge: 'abzeichen/alternativen/forschung' },
   { id: 'Offline-Fortschritt', name: 'Offline-Fortschritt', badge: 'abzeichen/alternativen/offline' },
   { id: 'Prestige', name: 'Markenverkauf', badge: 'abzeichen/alternativen/marke' },
+  { id: 'Hafen-Kontor', name: 'Hafen-Kontor', badge: 'kontor/oberflaeche/kontor' },
 ];
 
 const rp = (amount: number): GoalReward => ({ kind: 'recipePoints', amount });
@@ -326,6 +328,15 @@ export const ACHIEVEMENTS: Achievement[] = [
     ['platin', 259200, PLATIN],
     ['diamant', 1209600, DIAMANT],
   ], { unit: 'time' }),
+
+  /* Hafen-Kontor (0.21.0): best Rohstoffbonus level in one run */
+  ...series('rohstoff', 'Hafen-Kontor', 'rohstoff', (s) => s.kontorInfo.bestLevel, (n) => `Rohstoffbonus Stufe ${n} erreichen`, [
+    ['bronze', 1, rp(1)],
+    ['silver', 3, rp(2)],
+    ['gold', 5, rp(3)],
+    ['platin', 7, PLATIN],
+    ['diamant', 10, DIAMANT],
+  ]),
 
   /* Markenverkauf */
   { id: 'prestige_1', series: 'prestige', category: 'Prestige', icon: 'prestige', badge: 'bronze', title: 'Erste Marke verkaufen', target: 1, value: (s) => s.prestige.runs, reward: hire },

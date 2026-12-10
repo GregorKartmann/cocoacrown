@@ -4,6 +4,7 @@ import { BONUS_INFO, CATEGORY_NAMES, bonusTitle } from '../../config/content';
 import { formatDuration, formatMoney, formatMultiplier } from '../../core/format';
 import { categoryOf, readySkills } from '../../sim/actions';
 import { managerHireCost } from '../../sim/formulas';
+import { KONTOR_SHORT } from '../../render/werkArt';
 import type { Manager, ManagerCategory, StationId } from '../../sim/types';
 import { useGameVersion, useStore } from '../useGame';
 import { Sheet } from './Hud';
@@ -11,11 +12,18 @@ import { IconManager, Portrait } from '../icons';
 
 const FLOOR_NAMES = ['Röstnibs', 'Trinkkakao', 'Tafeln', 'Pralinen', 'Trüffel', 'Nougat', 'Ruby', 'Signature-Box', 'Skulpturen', 'Galerie'];
 
-export function stationName(id: StationId): string {
-  if (id === 'lift') return 'Aufzug';
-  if (id === 'ship') return 'Versand';
+/** Name of a station; `kontor`: in the Hafen-Kontor (0.21.0). */
+export function stationName(id: StationId, kontor = false): string {
+  if (id === 'lift') return kontor ? 'Winde' : 'Aufzug';
+  if (id === 'ship') return kontor ? 'Güterzug' : 'Versand';
   const i = Number(id.slice(1));
-  return `Etage ${i + 1} · ${FLOOR_NAMES[i]}`;
+  return `Etage ${i + 1} · ${(kontor ? KONTOR_SHORT : FLOOR_NAMES)[i]}`;
+}
+
+const KONTOR_CATEGORY: Record<ManagerCategory, string> = { floor: 'Produktion', lift: 'Winde', ship: 'Güterzug' };
+
+function categoryName(c: ManagerCategory, kontor: boolean): string {
+  return (kontor ? KONTOR_CATEGORY : CATEGORY_NAMES)[c];
 }
 
 export function bonusLine(m: Manager): string {
@@ -26,7 +34,8 @@ export function bonusLine(m: Manager): string {
 
 function ManagerCard({ m, target, current, onAssign }: { m: Manager; target?: StationId; current?: boolean; onAssign: (id: StationId | null) => void }) {
   const store = useStore();
-  const s = store.state;
+  const s = store.view;
+  const kontor = store.shownWerk === 'kontor';
   const r = BALANCE.managers.rarities[m.rarity];
   const stations: StationId[] =
     m.category === 'floor' ? s.floors.map((f, i) => (f.unlocked ? (`f${i}` as StationId) : null)).filter((x): x is StationId => !!x) : [m.category];
@@ -41,7 +50,7 @@ function ManagerCard({ m, target, current, onAssign }: { m: Manager; target?: St
         </div>
         <span className={`rarity r${m.rarity}`}>{r.name}</span> {bonusTitle(m.category, m.bonus)}
         <div>{bonusLine(m)}</div>
-        <div style={{ color: 'var(--ink-soft)' }}>{m.assignedTo ? `Arbeitet: ${stationName(m.assignedTo)}` : 'Frei'}</div>
+        <div style={{ color: 'var(--ink-soft)' }}>{m.assignedTo ? `Arbeitet: ${stationName(m.assignedTo, kontor)}` : 'Frei'}</div>
       </div>
       <div className="actions">
         {m.assignedTo === assignTarget ? (
@@ -66,7 +75,9 @@ function ManagerCard({ m, target, current, onAssign }: { m: Manager; target?: St
 export function ManagerSheet({ target, onClose, onHired }: { target?: StationId; onClose: () => void; onHired: (id: string) => void }) {
   useGameVersion();
   const store = useStore();
-  const s = store.state;
+  // the works on screen: Manufaktur managers, or the Hafen-Kontor's own (0.21.0)
+  const s = store.view;
+  const kontor = store.shownWerk === 'kontor';
   const n = s.settings.notation;
   const [cat, setCat] = useState<ManagerCategory>(target ? categoryOf(target) : 'floor');
   const cost = managerHireCost(s, cat);
@@ -95,7 +106,12 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
   const targetHasManager = hireTarget ? s.managers.some((m) => m.assignedTo === hireTarget) : false;
 
   return (
-    <Sheet title="Manager" sub={target ? `für ${stationName(target)}` : 'Automatisierung und Fähigkeiten'} icon={<IconManager size={40} />} onClose={onClose}>
+    <Sheet
+      title={kontor ? 'Kontor-Manager' : 'Manager'}
+      sub={target ? `für ${stationName(target, kontor)}` : kontor ? 'Eigene Manager des Hafen-Kontors' : 'Automatisierung und Fähigkeiten'}
+      icon={<IconManager size={40} />}
+      onClose={onClose}
+    >
       {working.length > 0 && (
         <div className="skill-all">
           <span className="t">
@@ -112,7 +128,7 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
       <div className="tabs">
         {(['floor', 'lift', 'ship'] as ManagerCategory[]).map((c) => (
           <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>
-            {CATEGORY_NAMES[c]}
+            {categoryName(c, kontor)}
           </button>
         ))}
       </div>
@@ -121,7 +137,7 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
           <b>Neuen Manager einstellen</b>
           <br />
           Zufällige Seltenheit und Spezialisierung.
-          {hireTarget && !targetHasManager && <> Wird direkt {stationName(hireTarget)} zugewiesen.</>}
+          {hireTarget && !targetHasManager && <> Wird direkt {stationName(hireTarget, kontor)} zugewiesen.</>}
           <div className="odds">
             {BALANCE.managers.rarities.map((r, i) => (
               <span key={r.id} className={`rarity r${i}`}>
@@ -156,7 +172,8 @@ export function ManagerSheet({ target, onClose, onHired }: { target?: StationId;
 
 export function HireReveal({ managerId, onClose }: { managerId: string; onClose: () => void }) {
   const store = useStore();
-  const m = store.state.managers.find((x) => x.id === managerId);
+  const kontor = store.shownWerk === 'kontor';
+  const m = store.view.managers.find((x) => x.id === managerId);
   if (!m) return null;
   const r = BALANCE.managers.rarities[m.rarity];
   return (
@@ -171,10 +188,10 @@ export function HireReveal({ managerId, onClose }: { managerId: string; onClose:
         </div>
         <h2>{m.name}</h2>
         <p>
-          <b>{bonusTitle(m.category, m.bonus)}</b> · {CATEGORY_NAMES[m.category]}
+          <b>{bonusTitle(m.category, m.bonus)}</b> · {categoryName(m.category, kontor)}
         </p>
         <p>{bonusLine(m)}</p>
-        <p>{m.assignedTo ? `Arbeitet ab sofort: ${stationName(m.assignedTo)}.` : 'Weise den Manager einer Station zu.'}</p>
+        <p>{m.assignedTo ? `Arbeitet ab sofort: ${stationName(m.assignedTo, kontor)}.` : 'Weise den Manager einer Station zu.'}</p>
         <button className="btn mint block" onClick={onClose} style={{ marginTop: 8 }}>
           Willkommen im Team!
         </button>

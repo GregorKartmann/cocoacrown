@@ -27,11 +27,17 @@ import { HOLDING_CATEGORIES, HOLDING_CATEGORY, MANAGER_POINTS, SHARE_MIN_INCOME,
 import { crownsFree } from '../sim/treasury';
 import { GIFT } from '../config/friends';
 import { formatDuration } from '../core/format';
+import { kontorUnlocked, kontorView, rohstoffLevel } from '../sim/kontor';
+
+/** The works on screen (0.21.0): the Manufaktur or the Hafen-Kontor. */
+export type Werk = 'manufaktur' | 'kontor';
 
 export type UiEvent =
   | { type: 'toast'; text: string; tone?: 'info' | 'good' | 'warn' | 'gold' }
-  | { type: 'unlock'; floor: number }
-  | { type: 'upgrade'; station: StationId; levels: number; milestone: boolean }
+  | { type: 'unlock'; floor: number; werk?: Werk }
+  | { type: 'upgrade'; station: StationId; levels: number; milestone: boolean; werk?: Werk }
+  | { type: 'werk'; werk: Werk }
+  | { type: 'rohstoff'; level: number }
   | { type: 'golden'; reward: A.GoldenReward }
   | { type: 'quest'; reward: number }
   | { type: 'hire'; managerId: string }
@@ -119,6 +125,12 @@ export class GameStore {
   state: GameState;
   /** Sim events since the renderer last drained them. */
   simEvents: SimEvent[] = [];
+  /** The Hafen-Kontor's sim events (0.21.0). */
+  kontorEvents: SimEvent[] = [];
+  /** The works shown and acted on (0.21.0); not saved, the game opens in the Manufaktur. */
+  werk: Werk = 'manufaktur';
+  private kv: { base: GameState; view: GameState } | null = null;
+  private lastRohstoff = -1;
   uiEvents: UiEvent[] = [];
   offlineReport: OfflineReport | null = null;
   /** Fraction of a sim step not yet simulated (for visual extrapolation). */
@@ -196,7 +208,7 @@ export class GameStore {
     }
     this.acc += gap / 1000;
     const dt = BALANCE.dt;
-    const ctx = { events: this.simEvents, offline: false };
+    const ctx = { events: this.simEvents, offline: false, kontorEvents: this.kontorEvents };
     let n = 0;
     while (this.acc >= dt && n < 20) {
       step(this.state, dt, ctx);
@@ -210,7 +222,10 @@ export class GameStore {
       if (W.eventRunning(this.advent)) this.tickWinter(n * dt);
       if (S.silvesterRunning(this.silvester)) this.tickSilvester(n * dt);
     }
-    if (nowPerf - this.lastGoalCheck > 1000) this.checkGoals(nowPerf);
+    if (nowPerf - this.lastGoalCheck > 1000) {
+      this.checkGoals(nowPerf);
+      this.checkRohstoff();
+    }
     this.alpha = this.acc / dt;
     // Wall clock of the simulated present (used for offline credit).
     this.state.lastWallTime = Date.now() - this.acc * 1000;
@@ -412,9 +427,66 @@ export class GameStore {
     for (const l of this.uiListeners) l(e);
   }
 
+  /* ---------------- Hafen-Kontor (0.21.0) ---------------- */
+
+  /** The state of the works on screen: the game state, or the Kontor's view of it. */
+  get view(): GameState {
+    if (this.werk !== 'kontor' || !kontorUnlocked(this.state)) return this.state;
+    return this.kontor;
+  }
+
+  /** The Kontor's view of the current state (also while the Manufaktur is shown). */
+  get kontor(): GameState {
+    if (!this.kv || this.kv.base !== this.state) this.kv = { base: this.state, view: kontorView(this.state) };
+    return this.kv.view;
+  }
+
+  /** The works on screen: 'kontor' only once it is open. */
+  get shownWerk(): Werk {
+    return this.werk === 'kontor' && kontorUnlocked(this.state) ? 'kontor' : 'manufaktur';
+  }
+
+  setWerk(w: Werk): boolean {
+    if (w === 'kontor' && !kontorUnlocked(this.state)) return false;
+    if (w === this.werk) return true;
+    this.werk = w;
+    this.emit({ type: 'werk', werk: w });
+    this.notify(true);
+    return true;
+  }
+
+  /** First visit: the Kontorvorsteherin has introduced the Kontor. */
+  markKontorSeen(): void {
+    if (this.state.kontorInfo.seen) return;
+    this.state.kontorInfo.seen = true;
+    this.persist(false);
+    this.notify(true);
+  }
+
+  /** A new Rohstoffbonus level is announced once. */
+  private checkRohstoff(): void {
+    const n = kontorUnlocked(this.state) ? rohstoffLevel(this.state) : 0;
+    if (this.lastRohstoff >= 0 && n > this.lastRohstoff) this.emit({ type: 'rohstoff', level: n });
+    this.lastRohstoff = n;
+  }
+
+  /** Sim events of the works on screen; both lists are emptied and booked (income, daily goals). */
   drainSimEvents(): SimEvent[] {
+    const kontor = this.kontorEvents;
+    this.kontorEvents = [];
+    for (const e of kontor) if (e.type === 'sale') this.income.add(e.value);
+    const shown = this.shownWerk === 'kontor';
     const ev = this.simEvents;
     this.simEvents = [];
+    if (shown) {
+      this.book(ev);
+      return kontor;
+    }
+    this.book(ev);
+    return ev;
+  }
+
+  private book(ev: SimEvent[]): void {
     for (const e of ev) {
       if (e.type === 'sale') {
         this.income.add(e.value);
@@ -432,13 +504,13 @@ export class GameStore {
         this.persist(false);
       }
     }
-    return ev;
   }
 
   /* ---------------- actions ---------------- */
 
   tap(station: StationId): A.TapResult {
-    const r = A.tapStation(this.state, station, { events: this.simEvents, offline: false });
+    const kontor = this.shownWerk === 'kontor';
+    const r = A.tapStation(this.view, station, { events: kontor ? this.kontorEvents : this.simEvents, offline: false });
     this.emit({ type: 'tap', station, result: r });
     if (r === 'started' || r === 'boosted') {
       this.bumpDaily('acceptedActionTaps', 1);
@@ -446,17 +518,18 @@ export class GameStore {
       if (r === 'started' && station.startsWith('f')) this.bumpDaily('manualBatchStarts', 1);
     }
     if (r === 'nothing' && station === 'lift') this.emit({ type: 'toast', text: 'Keine Ware zum Abholen.', tone: 'info' });
-    if (r === 'nothing' && station === 'ship') this.emit({ type: 'toast', text: 'Das Versandlager ist leer.', tone: 'info' });
+    if (r === 'nothing' && station === 'ship') this.emit({ type: 'toast', text: kontor ? 'Die Verladehalle ist leer.' : 'Das Versandlager ist leer.', tone: 'info' });
     this.notify(true);
     return r;
   }
 
   buy(station: StationId, mode: BuyMode): number {
-    const before = levelOf(this.state, station);
-    const n = A.buyUpgrade(this.state, station, mode);
+    const s = this.view;
+    const before = levelOf(s, station);
+    const n = A.buyUpgrade(s, station, mode);
     if (n > 0) {
-      const after = levelOf(this.state, station);
-      this.emit({ type: 'upgrade', station, levels: n, milestone: crossedMilestone(station, before, after) });
+      const after = levelOf(s, station);
+      this.emit({ type: 'upgrade', station, levels: n, milestone: crossedMilestone(station, before, after), werk: this.shownWerk });
       this.bumpDaily(station.startsWith('f') ? 'paidProductionLevels' : 'paidLogisticsLevels', n);
       this.persist(false);
     } else this.emit({ type: 'fail', station });
@@ -465,9 +538,9 @@ export class GameStore {
   }
 
   unlock(floor: number): boolean {
-    const ok = A.unlockFloor(this.state, floor);
+    const ok = A.unlockFloor(this.view, floor);
     if (ok) {
-      this.emit({ type: 'unlock', floor });
+      this.emit({ type: 'unlock', floor, werk: this.shownWerk });
       this.persist(true);
     } else this.emit({ type: 'fail' });
     this.notify(true);
@@ -475,13 +548,14 @@ export class GameStore {
   }
 
   hire(category: ManagerCategory, assignTo?: StationId): string | null {
-    const m = A.hireManager(this.state, category);
+    const s = this.view;
+    const m = A.hireManager(s, category);
     if (!m) {
       this.emit({ type: 'fail' });
       this.notify(true);
       return null;
     }
-    if (assignTo) A.assignManager(this.state, m.id, assignTo);
+    if (assignTo) A.assignManager(s, m.id, assignTo);
     this.emit({ type: 'hire', managerId: m.id });
     this.persist(true);
     this.notify(true);
@@ -489,14 +563,14 @@ export class GameStore {
   }
 
   assign(managerId: string, station: StationId | null): void {
-    A.assignManager(this.state, managerId, station);
+    A.assignManager(this.view, managerId, station);
     this.persist(false);
     this.notify(true);
   }
 
   /** Fires every ready manager skill at once (0.12.1). */
   skillAll(): number {
-    const started = A.activateAllSkills(this.state);
+    const started = A.activateAllSkills(this.view);
     if (started.length) {
       this.bumpDaily('activeManagerSkills', started.length);
       this.emit({ type: 'skillAll', count: started.length });
@@ -507,8 +581,9 @@ export class GameStore {
   }
 
   skill(managerId: string): boolean {
-    const ok = A.activateSkill(this.state, managerId);
-    const m = this.state.managers.find((x) => x.id === managerId);
+    const s = this.view;
+    const ok = A.activateSkill(s, managerId);
+    const m = s.managers.find((x) => x.id === managerId);
     if (ok && m?.assignedTo) this.emit({ type: 'skill', managerId, station: m.assignedTo });
     if (ok) this.bumpDaily('activeManagerSkills', 1);
     this.notify(true);
@@ -737,8 +812,9 @@ export class GameStore {
     this.notify(true);
   }
 
+  /** Flow of the works on screen. */
   flow() {
-    return analyzeFlow(this.state);
+    return analyzeFlow(this.view);
   }
 
   /* ---------------- Lieferverträge ---------------- */

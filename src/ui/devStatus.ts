@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.20.0 (Feuerwerk-Werkstatt)';
+export const APP_VERSION = '0.21.0 (Hafen-Kontor)';
 
 /** Shown in Settings so players and testers see what is finished and what is planned. */
 export const DEV_STATUS: { text: string; done: boolean }[] = [
@@ -14,7 +14,7 @@ export const DEV_STATUS: { text: string; done: boolean }[] = [
   { text: 'Installierbare PWA, offline spielbar (nur unter eigener Webadresse, nicht in der Claude-Vorschau)', done: true },
   { text: 'Rezeptlabor: 4 Zweige, 12 Forschungen mit Rängen, läuft auch offline', done: true },
   { text: 'Prestige „Marke verkaufen“ mit Kronen', done: true },
-  { text: 'Zweites Werk mit Rohstoffkette', done: false },
+  { text: '0.21.0: Zweites Werk „Hafen-Kontor“ mit Rohstoffkette: 5 Etagen, Speicherwinde, Güterzüge, eigene Manager, Rohstoffbonus für die Manufaktur', done: true },
   { text: '30 Erfolge, 3 Tagesziele pro Tag mit Serie und Belohnungen', done: true },
   { text: 'Advent-Event „Lebkuchen-Manufaktur“: 26 Türchen nach Gerätedatum, 3 Etagen, Wintermarkt, Winterdeko, Weihnachtsmanager', done: true },
   { text: 'Lieferverträge: 6 Kunden, Fristen, Ruf-Stufen, Tagesziel', done: true },

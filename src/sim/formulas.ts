@@ -1,8 +1,32 @@
-import { BALANCE, type FloorDef, type Milestone, type LogisticsMilestone } from '../config/balance';
+import { BALANCE, type FloorDef, type LiftConfig, type Milestone, type LogisticsMilestone, type ShippingConfig } from '../config/balance';
 import { D, Decimal, dmax } from '../core/num';
 import { cityFactor, fleetFactor, starFactor, starValue } from '../config/filialen';
 import { R } from './research';
+import { KONTOR_FLOORS, KONTOR_HIRE, KONTOR_LIFT, KONTOR_SHIPPING } from '../config/kontor';
+import { isKontor, rohstoffFactor } from './kontor';
 import type { BoostKind, GameState, Manager, ManagerBonus, StationId } from './types';
+
+/* ------------------------------------------------------------------------- */
+/* Werke (0.21.0): the Manufaktur's numbers or the Hafen-Kontor's            */
+/* ------------------------------------------------------------------------- */
+
+/** Floor definitions of the works this state (or Kontor view) belongs to. */
+export function werkFloors(s: GameState): readonly FloorDef[] {
+  return isKontor(s) ? KONTOR_FLOORS : (BALANCE.floors as readonly FloorDef[]);
+}
+
+export function liftConfig(s: GameState): LiftConfig {
+  return isKontor(s) ? KONTOR_LIFT : BALANCE.lift;
+}
+
+export function shipConfig(s: GameState): ShippingConfig {
+  return isKontor(s) ? KONTOR_SHIPPING : BALANCE.shipping;
+}
+
+/** A Manufaktur-only multiplier (lab, cities, treasury): 1 in the Kontor. */
+function only(s: GameState, f: number): number {
+  return isKontor(s) ? 1 : f;
+}
 
 /* ------------------------------------------------------------------------- */
 /* Milestones                                                                 */
@@ -120,11 +144,13 @@ export interface FloorStats {
 }
 
 export function floorStatsAt(s: GameState, i: number, level: number, permanentOnly = false): FloorStats {
-  const def = BALANCE.floors[i];
+  const def = werkFloors(s)[i];
   const ms = floorMilestoneFactors(level);
   const m = managerOf(s, floorId(i));
-  const speed = ms.speed * managerFactor(m, 'speed', permanentOnly) * R.floorSpeed(s) * (permanentOnly ? 1 : boostFactor(s, 'rush') * boostFactor(s, 'gift'));
-  let yieldF = ms.yield * managerFactor(m, 'yield', permanentOnly) * R.floorYield(s);
+  const kontor = isKontor(s);
+  const speed = ms.speed * managerFactor(m, 'speed', permanentOnly) * (kontor ? 1 : R.floorSpeed(s)) * (permanentOnly ? 1 : boostFactor(s, 'rush') * boostFactor(s, 'gift'));
+  // the Rohstoffbonus of the Hafen-Kontor raises the yield of every Manufaktur floor
+  let yieldF = ms.yield * managerFactor(m, 'yield', permanentOnly) * (kontor ? 1 : R.floorYield(s) * rohstoffFactor(s));
   let cycle = def.baseCycle / speed;
   if (cycle < BALANCE.floor.minCycle) {
     // Faster than the machine can run visually: convert the surplus into yield.
@@ -132,11 +158,11 @@ export function floorStatsAt(s: GameState, i: number, level: number, permanentOn
     cycle = BALANCE.floor.minCycle;
   }
   const unitsPerCycle = D(def.baseUnits).mul(level).mul(yieldF);
-  const batch = unitsPerCycle.mul(def.unitValue).mul(R.premium(s, i));
+  const batch = unitsPerCycle.mul(def.unitValue).mul(kontor ? 1 : R.premium(s, i));
   const rate = batch.div(cycle);
   // Storage is sized from permanent values only so temporary boosts never shrink it later.
   let bufferCap: Decimal;
-  if (permanentOnly) bufferCap = batch.mul(BALANCE.floor.bufferBatches).mul(R.buffer(s));
+  if (permanentOnly) bufferCap = batch.mul(BALANCE.floor.bufferBatches).mul(kontor ? 1 : R.buffer(s));
   else bufferCap = floorStatsAt(s, i, level, true).bufferCap;
   return { level, cycle, unitsPerCycle, batch, rate, bufferCap, workers: ms.workers, tier: ms.tier, speedFactor: speed, yieldFactor: yieldF };
 }
@@ -154,8 +180,9 @@ export function unlockedFloorCount(s: GameState): number {
 /** Capacity multiplier for lift and vans from the floors 6–8 that stand (bigger cabin, bigger vans). */
 export function oberhausFactor(s: GameState): number {
   let f = 1;
+  const defs = werkFloors(s);
   for (let i = 0; i < s.floors.length; i++) {
-    const boost = (BALANCE.floors[i] as { logistics?: number }).logistics;
+    const boost = (defs[i] as { logistics?: number }).logistics;
     if (boost && s.floors[i].unlocked) f *= boost;
   }
   return f;
@@ -179,12 +206,12 @@ export interface LiftStats {
 }
 
 export function liftStatsAt(s: GameState, level: number): LiftStats {
-  const cfg = BALANCE.lift;
+  const cfg = liftConfig(s);
   const ms = logisticsMilestoneFactors(level, cfg.milestones);
   const m = managerOf(s, 'lift');
-  const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express') * boostFactor(s, 'gift');
+  const speed = ms.speed * managerFactor(m, 'speed') * only(s, R.logisticsSpeed(s)) * boostFactor(s, 'express') * boostFactor(s, 'gift');
   const oh = oberhausFactor(s);
-  const extra = oh * fleetFactor(s) * R.coldChain(s);
+  const extra = oh * only(s, fleetFactor(s) * R.coldChain(s));
   const capacity = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity')).mul(extra);
   const permanentCap = D(cfg.baseCapacity).mul(level).mul(ms.capacity).mul(managerFactor(m, 'capacity', true)).mul(extra);
   const floorTime = cfg.floorTravel / speed;
@@ -227,16 +254,16 @@ export interface ShipStats {
 }
 
 export function shipStatsAt(s: GameState, level: number): ShipStats {
-  const cfg = BALANCE.shipping;
+  const cfg = shipConfig(s);
   const ms = logisticsMilestoneFactors(level, cfg.milestones);
   const m = managerOf(s, 'ship');
-  const speed = ms.speed * managerFactor(m, 'speed') * R.logisticsSpeed(s) * boostFactor(s, 'express') * boostFactor(s, 'gift');
+  const speed = ms.speed * managerFactor(m, 'speed') * only(s, R.logisticsSpeed(s)) * boostFactor(s, 'express') * boostFactor(s, 'gift');
   const vans = Math.min(cfg.maxVans, ms.vehicles);
   const capacity = D(cfg.baseCapacity)
     .mul(level)
     .mul(ms.capacity)
     .mul(managerFactor(m, 'capacity'))
-    .mul(R.shipCapacity(s) * fleetFactor(s) * R.coldChain(s))
+    .mul(only(s, R.shipCapacity(s) * fleetFactor(s) * R.coldChain(s)))
     .mul(oberhausFactor(s));
   const roundTrip = cfg.roundTrip / speed;
   return {
@@ -246,7 +273,8 @@ export function shipStatsAt(s: GameState, level: number): ShipStats {
     perVan: capacity.div(vans),
     roundTrip,
     dispatchInterval: roundTrip / vans,
-    priceFactor: managerFactor(m, 'price') * crownFactor(s) * R.price(s) * starFactor(s) * cityFactor(s),
+    // the Kontor's trains: manager and crowns only (lab, stars and city bonuses are the Manufaktur's)
+    priceFactor: managerFactor(m, 'price') * crownFactor(s) * only(s, R.price(s) * starFactor(s) * cityFactor(s)),
     rate: capacity.div(roundTrip),
     speedFactor: speed,
   };
@@ -281,7 +309,7 @@ export function crownFactorFor(crowns: number, s?: GameState): number {
 
 /** Crowns still missing before floor i can be built (0 = none needed). */
 export function crownsMissingFor(s: GameState, i: number): number {
-  const need = (BALANCE.floors[i] as FloorDef | undefined)?.crowns ?? 0;
+  const need = (werkFloors(s)[i] as FloorDef | undefined)?.crowns ?? 0;
   return Math.max(0, need - s.prestige.crowns);
 }
 
@@ -417,10 +445,13 @@ export interface CostParams {
   maxLevel: number;
 }
 
-export function costParams(station: StationId): CostParams {
-  if (station === 'lift') return { baseCost: BALANCE.lift.baseCost, growth: BALANCE.lift.costGrowth, maxLevel: BALANCE.lift.maxLevel };
-  if (station === 'ship') return { baseCost: BALANCE.shipping.baseCost, growth: BALANCE.shipping.costGrowth, maxLevel: BALANCE.shipping.maxLevel };
-  const def = BALANCE.floors[floorIndex(station)];
+/** Upgrade prices of a station; with a Kontor view (0.21.0) the Kontor's. */
+export function costParams(station: StationId, s?: GameState): CostParams {
+  const lift = s ? liftConfig(s) : BALANCE.lift;
+  const ship = s ? shipConfig(s) : BALANCE.shipping;
+  if (station === 'lift') return { baseCost: lift.baseCost, growth: lift.costGrowth, maxLevel: lift.maxLevel };
+  if (station === 'ship') return { baseCost: ship.baseCost, growth: ship.costGrowth, maxLevel: ship.maxLevel };
+  const def = (s ? werkFloors(s) : BALANCE.floors)[floorIndex(station)];
   return { baseCost: def.baseCost, growth: def.costGrowth, maxLevel: BALANCE.floor.maxLevel };
 }
 
@@ -432,7 +463,7 @@ export function stationLevel(s: GameState, station: StationId): number {
 
 /** Multiplier on upgrade prices (manager "Sparfuchs" and its skill). */
 export function costFactor(s: GameState, station: StationId): number {
-  const research = station.startsWith('f') ? R.floorCost(s) : 1;
+  const research = station.startsWith('f') ? only(s, R.floorCost(s)) : 1;
   return managerFactor(managerOf(s, station), 'cost') * research;
 }
 
@@ -475,11 +506,12 @@ export function maxAffordableLevels(p: CostParams, level: number, money: Decimal
 }
 
 export function managerHireCost(s: GameState, category: 'floor' | 'lift' | 'ship'): Decimal {
-  const base = BALANCE.managers.hireBaseCost[category];
-  const growth = BALANCE.managers.hireCostGrowth[category];
+  const kontor = isKontor(s);
+  const base = kontor ? KONTOR_HIRE.baseCost[category] : BALANCE.managers.hireBaseCost[category];
+  const growth = kontor ? KONTOR_HIRE.growth[category] : BALANCE.managers.hireCostGrowth[category];
   return D(growth).pow(s.hires[category]).mul(base);
 }
 
-export function floorUnlockCost(i: number): Decimal {
-  return D(BALANCE.floors[i].unlockCost);
+export function floorUnlockCost(i: number, s?: GameState): Decimal {
+  return D((s ? werkFloors(s) : BALANCE.floors)[i].unlockCost);
 }

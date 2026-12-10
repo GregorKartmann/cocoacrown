@@ -26,6 +26,8 @@ import { LAB_FLOOR, RESEARCH_BY_ID } from '../config/research';
 import { isMaster, labName } from '../config/master';
 import { WinterSheet } from './components/WinterSheet';
 import { SeasonButton, SilvesterSheet } from './components/SilvesterSheet';
+import { KontorIntro, RohstoffChip, RohstoffSheet, WerkButton } from './components/KontorUi';
+import { ROHSTOFF } from '../config/kontor';
 import { CHARMS, SILVESTER_SHOP, SILVESTER_STATIONS } from '../config/silvester';
 import { ContractStrip, ContractsSheet } from './components/ContractsSheet';
 import { CONTRACTS, CUSTOMER_BY_ID } from '../config/contracts';
@@ -47,6 +49,7 @@ type SheetState =
   | { kind: 'research' }
   | { kind: 'winter' }
   | { kind: 'silvester' }
+  | { kind: 'rohstoff' }
   | { kind: 'contracts' }
   | { kind: 'settings' }
   | { kind: 'friends' };
@@ -67,7 +70,8 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
   const [reveal, setReveal] = useState<string | null>(null);
   const [sold, setSold] = useState<number | null>(null);
   const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [winterPos, setWinterPos] = useState<{ top: number; right: number } | null>(null);
+  const [winterPos, setWinterPos] = useState<{ top: number; right: number; left: number } | null>(null);
+  const [kontorIntro, setKontorIntro] = useState(false);
   // what's new: once after an update, or from the settings (history)
   const [notes, setNotes] = useState<{ list: PatchNote[]; history: boolean } | null>(() => {
     const list = pendingNotes(store);
@@ -156,13 +160,23 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         case 'unlock':
           audio.play('unlock');
           haptic(hap, 40);
-          toast(`Neue Etage gebaut: ${stationName(`f${e.floor}` as StationId)}!`, 'gold');
+          toast(`Neue Etage gebaut: ${stationName(`f${e.floor}` as StationId, e.werk === 'kontor')}!`, 'gold');
           setTimeout(() => worldRef.current?.focus(`f${e.floor}` as StationId), 150);
           break;
         case 'upgrade':
           audio.play(e.milestone ? 'milestone' : 'upgrade');
           haptic(hap, e.milestone ? 30 : 10);
-          if (e.milestone) toast(`Meilenstein erreicht: ${stationName(e.station)}!`, 'gold');
+          if (e.milestone) toast(`Meilenstein erreicht: ${stationName(e.station, e.werk === 'kontor')}!`, 'gold');
+          break;
+        case 'werk':
+          audio.play('upgrade');
+          haptic(hap, 15);
+          if (e.werk === 'kontor' && !store.state.kontorInfo.seen) setKontorIntro(true);
+          break;
+        case 'rohstoff':
+          audio.play('milestone');
+          haptic(hap, 30);
+          toast(`Rohstoffbonus Stufe ${e.level}: +${Math.round(e.level * ROHSTOFF.perLevel * 100)} % Produktion in der Manufaktur`, 'gold');
           break;
         case 'golden':
           audio.play('golden');
@@ -236,7 +250,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
           haptic(store.state.settings.haptics, 25);
           break;
         case 'skill': {
-          const m = store.state.managers.find((x) => x.id === e.managerId);
+          const m = store.view.managers.find((x) => x.id === e.managerId) ?? store.state.managers.find((x) => x.id === e.managerId);
           if (m) {
             const r = BALANCE.managers.rarities[m.rarity];
             toast(`${BONUS_INFO[m.bonus].active} aktiv für ${r.duration} s`, 'gold');
@@ -291,6 +305,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
           haptic(hap, 60);
           setSheet(null);
           setSold(e.crowns);
+          if (store.state.prestige.runs === 1) setTimeout(() => toast('Neu: Das Hafen-Kontor hat geöffnet! Oben links geht es hin.', 'gold'), 1200);
           break;
         case 'winterTap':
           if (e.result !== 'nothing') {
@@ -464,7 +479,7 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
     if (!el) return;
     const place = () => {
       const r = el.getBoundingClientRect();
-      setWinterPos({ top: r.bottom + 8, right: Math.max(4, window.innerWidth - r.right) });
+      setWinterPos({ top: r.bottom + 8, right: Math.max(4, window.innerWidth - r.right), left: Math.max(4, r.left) });
     };
     place();
     const ro = new ResizeObserver(place);
@@ -487,6 +502,12 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
       <div className="app">
         <div className="world-host" ref={hostRef} data-testid="world" />
         <TopBar onSettings={() => setSheet({ kind: 'settings' })} onStation={openStation} onPrestige={() => setSheet({ kind: 'prestige' })} bump={bump} refEl={topRef} />
+        {winterPos && (
+          <>
+            <WerkButton style={{ top: winterPos.top, left: winterPos.left }} onLocked={() => toast('Das Hafen-Kontor öffnet nach deinem ersten Markenverkauf.', 'info')} />
+            <RohstoffChip style={{ top: winterPos.top + 80, left: winterPos.left }} onOpen={() => setSheet({ kind: 'rohstoff' })} />
+          </>
+        )}
         {winterPos && (
           <SeasonButton
             onWinter={() => setSheet({ kind: 'winter' })}
@@ -540,6 +561,8 @@ export function App({ store, updateAvailable, onUpdate }: { store: GameStore; up
         {sheet?.kind === 'research' && <ResearchSheet onClose={close} />}
         {sheet?.kind === 'winter' && <WinterSheet onClose={close} />}
         {sheet?.kind === 'silvester' && <SilvesterSheet onClose={close} />}
+        {sheet?.kind === 'rohstoff' && <RohstoffSheet onClose={close} />}
+        {kontorIntro && <KontorIntro onClose={() => setKontorIntro(false)} />}
         {sheet?.kind === 'friends' && <FriendsSheet onClose={close} />}
         {sheet?.kind === 'settings' && (
           <SettingsSheet

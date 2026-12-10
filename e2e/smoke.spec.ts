@@ -188,6 +188,7 @@ test('Ziele: drei Tagesziele, Erfolg abholen, Goldene Bohne einlösen', async ({
 });
 
 test('Advent: Vorschau im November, Türchen nach Gerätedatum, Stand übersteht Neuladen', async ({ page }) => {
+  test.setTimeout(150_000); // several page loads with all graphics
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?debug=1&advent=2026-11-28');
@@ -1014,5 +1015,103 @@ test('Holding-Woche: Rezeptpunkte geben, Bronze und Silber abholen, Pinnwand (Te
   await expect(page.getByTestId('holding-log')).toContainText('fürs Wochenziel');
   await page.getByTestId('pinnwand').scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/holding-pinnwand.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Hafen-Kontor: nach dem Markenverkauf, Begrüßung, Etage im Kontor, eigene Manager, Rohstoffbonus, Rückweg', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  type K = { floors: { level: number; running: boolean; progress: number; buffer: { toNumber(): number } }[]; managers: unknown[]; delivered: unknown };
+  type St = {
+    state: { prestige: { runs: number; bestFloor5: number | null }; kontor: K; kontorInfo: { seen: boolean }; money: { add(v: number): unknown }; managers: unknown[] };
+    shownWerk: string;
+    notify(f: boolean): void;
+    persist(now: boolean): void;
+  };
+  const store = () => page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: St } }).__cc.store;
+    const k = st.state.kontor;
+    return { werk: st.shownWerk, level: k.floors[0].level, running: k.floors[0].running || k.floors[0].progress > 0 || k.floors[0].buffer.toNumber() > 0, kontorManagers: k.managers.length, managers: st.state.managers.length, seen: st.state.kontorInfo.seen };
+  });
+  await open(page);
+  await expect(page.getByTestId('werk-btn')).toHaveCount(0);
+
+  // a brand sale is possible: the Kontor shows itself, still locked
+  await page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: St } }).__cc.store;
+    st.state.prestige.bestFloor5 = 600;
+    st.notify(true);
+  });
+  await page.getByTestId('werk-btn').click();
+  await expect(page.getByText('Das Hafen-Kontor öffnet nach deinem ersten Markenverkauf.')).toBeVisible();
+  expect((await store()).werk).toBe('manufaktur');
+
+  // after the first sale: welcome by the Kontorvorsteherin
+  await page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: St } }).__cc.store;
+    st.state.prestige.runs = 1;
+    st.notify(true);
+  });
+  await expect(page.getByTestId('werk-btn')).toContainText('Kontor');
+  await page.getByTestId('werk-btn').click();
+  await expect(page.getByTestId('kontor-intro')).toBeVisible();
+  await page.getByTestId('kontor-intro-ok').click();
+  await expect(page.getByTestId('kontor-intro')).toHaveCount(0);
+  expect(await store()).toMatchObject({ werk: 'kontor', seen: true });
+  await expect(page.getByTestId('werk-btn')).toContainText('Manufaktur');
+  await expect(page.getByTestId('rohstoff-chip')).toContainText('0 %');
+  await expect(page.locator('.flow-chip').nth(1)).toContainText('Winde');
+  await page.waitForTimeout(800);
+
+  // the scene is the Kontor's: a tap starts its first floor
+  let p = await positions(page);
+  await page.touchscreen.tap(p.f0.x, p.f0.y);
+  await page.waitForTimeout(600);
+  expect((await store()).running).toBe(true);
+
+  // station sheet and upgrade in the Kontor
+  await page.evaluate(() => (window as unknown as { __cc: { give(v: number): void } }).__cc.give(100_000));
+  p = await positions(page);
+  await page.touchscreen.tap(p.f0badge.x, p.f0badge.y);
+  await expect(page.locator('.sheet')).toContainText('Rohkakao-Säcke');
+  await page.getByTestId('buy').click();
+  expect((await store()).level).toBe(2);
+  await page.locator('.sheet .close, .sheet [aria-label="Schließen"]').first().click();
+
+  // Kontor managers are its own
+  await page.getByTestId('nav-managers').click();
+  await expect(page.locator('.sheet')).toContainText('Kontor-Manager');
+  await page.getByTestId('hire').click();
+  await expect(page.getByTestId('hire-reveal')).toContainText('Anlandung');
+  await page.getByTestId('hire-reveal').locator('button').click();
+  expect(await store()).toMatchObject({ kontorManagers: 1, managers: 0 });
+  await page.locator('.sheet .close, .sheet [aria-label="Schließen"]').first().click();
+
+  // Rohstoffbonus
+  await page.evaluate(() => {
+    const st = (window as unknown as { __cc: { store: St } }).__cc.store;
+    const k = st.state.kontor as unknown as { delivered: { add(v: number): unknown } };
+    k.delivered = k.delivered.add(40_000);
+    st.notify(true);
+  });
+  await expect(page.getByTestId('rohstoff-chip')).toContainText('+30 %');
+  await page.getByTestId('rohstoff-chip').click();
+  await expect(page.getByTestId('rohstoff-level')).toContainText('Stufe 2');
+  await page.locator('.sheet .close, .sheet [aria-label="Schließen"]').first().click();
+
+  // after reloading the game opens in the Manufaktur, the Kontor is kept
+  await page.evaluate(() => (window as unknown as { __cc: { store: St } }).__cc.store.persist(true));
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByTestId('money')).toBeVisible();
+  if (await page.getByTestId('offline-dialog').isVisible()) await page.getByTestId('collect').click();
+  expect(await store()).toMatchObject({ werk: 'manufaktur', level: 2, kontorManagers: 1, seen: true });
+  await page.getByTestId('werk-btn').click();
+  await expect(page.getByTestId('kontor-intro')).toHaveCount(0);
+  expect((await store()).werk).toBe('kontor');
+  await page.getByTestId('werk-btn').click();
+  expect((await store()).werk).toBe('manufaktur');
+  await expect(page.getByTestId('rohstoff-chip')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

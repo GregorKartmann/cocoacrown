@@ -88,6 +88,8 @@ export class Landscape extends Container {
   readonly front = new Container();
   /** Far skyline of the current Filiale (none in the Stammhaus). */
   skyline: string | null = null;
+  /** Painting, its band behind the street (share of its height) and the street furniture (0.21.0: the Kontor's harbour). */
+  art = { key: 'hintergruende/stadt_und_strasse', bandTop: 0.48, bandBottom: 0.86, furniture: 'gebaeude/strassenmobiliar', furnitureH: 78 };
 
   layout(groundY: number) {
     this.back.removeChildren();
@@ -98,10 +100,10 @@ export class Landscape extends Container {
 
 
     // city band: rows 48 % … 86 % of the painting (roofs, trees, fence)
-    const key = 'hintergruende/stadt_und_strasse';
+    const key = this.art.key;
     const t = tex(key);
-    const y0 = Math.round(t.height * 0.48);
-    const y1 = Math.round(t.height * 0.86);
+    const y0 = Math.round(t.height * this.art.bandTop);
+    const y1 = Math.round(t.height * this.art.bandBottom);
     const tileW = 430;
     const k = tileW / t.width;
     const band = subTex(key, 0, y0, t.width, y1 - y0);
@@ -153,9 +155,9 @@ export class Landscape extends Container {
     for (let i = 0; i < 26; i++) {
       const lx = left + 70 + i * 104;
       if (lx > -50 && lx < L.towerW + 30) continue;
-      const m = new Sprite(tex('gebaeude/strassenmobiliar'));
+      const m = new Sprite(tex(this.art.furniture));
       m.anchor.set(0.5, 1);
-      const mk = 78 / m.texture.height;
+      const mk = this.art.furnitureH / m.texture.height;
       m.scale.set(i % 2 ? -mk : mk, mk);
       m.position.set(lx, base + 6);
       this.back.addChild(m);

@@ -1,11 +1,11 @@
 import { Container, Graphics, Rectangle, Sprite, Texture, type Text } from 'pixi.js';
-import { FLOOR_ART } from '../config/content';
 import { tex, subTex } from './assets';
+import { FLOOR_SHORT, type MachineFx, type V2, type WerkArt } from './werkArt';
 import { P } from './palette';
 import { Bar, DISPLAY, LevelBadge, LiveText, ManagerSlot, Tag, label, liveLabel, plate } from './hud';
 import { L } from './layout';
 
-export const FLOOR_SHORT = ['Röstnibs', 'Trinkkakao', 'Tafeln', 'Pralinen', 'Trüffel', 'Nougat', 'Ruby', 'Signature', 'Skulpturen', 'Galerie'];
+export { FLOOR_SHORT };
 
 export interface StationHandlers {
   tap: (x: number, y: number) => void;
@@ -126,9 +126,10 @@ export class Walker extends Container {
   speed = 55;
   onArrive: (() => void) | null = null;
 
-  constructor(kind: 'arbeiter' | 'arbeiterin', height = 44) {
+  /** `prefix`: walk-cycle frames without the _01 … _03 ending (see WerkArt.walkers). */
+  constructor(prefix: string, height = 44) {
     super();
-    this.frames = [1, 2, 3].map((i) => tex(`figuren/laufposen/${kind}_0${i}`));
+    this.frames = [1, 2, 3].map((i) => tex(`${prefix}_0${i}`));
     this.body = new Sprite(this.frames[1]);
     this.body.anchor.set(0.5, 1);
     this.body.scale.set(height / this.frames[1].height);
@@ -186,55 +187,6 @@ export class Figure extends Container {
 /* Machines                                                                   */
 /* ------------------------------------------------------------------------- */
 
-type V2 = [number, number];
-interface MachineFx {
-  /** Separate moving part painted on top (0.9.0 machines): position, width share, motion. */
-  part?: { key: string; at: V2; width: number; motion: 'turn' | 'press' };
-  /** Cold mist frames that puff out of an outlet while the machine runs. */
-  fog?: { at: V2; frames: string[] };
-  /** Where the tier plaques sit (defaults fit the base machines). */
-  tierAt?: { gauge?: V2; plaque?: V2; pilot?: V2 };
-  steam?: V2;
-  lamp: V2;
-  batch: string;
-  batchAt: V2;
-  drips?: V2[];
-  dust?: V2[];
-  swirl?: V2;
-  glow?: V2;
-}
-
-const MACHINE_FX: MachineFx[] = [
-  { steam: [0.78, 0.05], lamp: [0.73, 0.66], batch: 'effekte/bohnenwurf', batchAt: [0.4, 0.7], glow: [0.4, 0.49] },
-  { steam: [0.21, 0.04], lamp: [0.67, 0.19], batch: 'effekte/schokospritzer', batchAt: [0.45, 0.36], swirl: [0.45, 0.38] },
-  { steam: [0.86, 0.09], lamp: [0.88, 0.58], batch: 'effekte/schokospritzer', batchAt: [0.48, 0.74], drips: [[0.37, 0.56], [0.485, 0.56], [0.6, 0.56]] },
-  { steam: [0.5, 0.03], lamp: [0.64, 0.86], batch: 'effekte/schokospritzer', batchAt: [0.5, 0.6] },
-  { steam: [0.83, 0.08], lamp: [0.86, 0.53], batch: 'effekte/goldglanz', batchAt: [0.4, 0.58], dust: [[0.27, 0.5], [0.4, 0.5], [0.53, 0.5]] },
-  // 6 Nougat-Mélangeur: glowing heater vents, turning stones, nuts flying from the hopper
-  { lamp: [0.86, 0.83], batch: 'effekte/haselnuss_wurf', batchAt: [0.6, 0.12], glow: [0.86, 0.8], swirl: [0.38, 0.42] },
-  // 7 Ruby-Temperieranlage: steam from the lid, swirl in the glass tank, ruby splash at the tap
-  { steam: [0.38, 0.04], lamp: [0.8, 0.46], batch: 'effekte/ruby_spritzer', batchAt: [0.36, 0.7], swirl: [0.38, 0.42], drips: [[0.36, 0.72]] },
-  // 8 Geschenkbox-Presse: press light on the base, golden seal shine on the box
-  { lamp: [0.55, 0.9], batch: 'effekte/siegel_glanz', batchAt: [0.55, 0.55], dust: [[0.45, 0.62], [0.55, 0.62], [0.65, 0.62]] },
-  // 9 Gießformen-Karussell: the mould plate turns, cold mist leaves the cooling tunnel, the porthole glows
-  {
-    part: { key: 'maschinen/teile/formteller', at: [0.425, 0.5], width: 0.49, motion: 'turn' },
-    fog: { at: [0.8, 0.57], frames: ['effekte/kaeltenebel_01', 'effekte/kaeltenebel_02', 'effekte/kaeltenebel_03'] },
-    lamp: [0.86, 0.3],
-    batch: 'effekte/goldglanz',
-    batchAt: [0.43, 0.42],
-    tierAt: { gauge: [0.06, 0.62], plaque: [0.42, 0.88], pilot: [0.93, 0.62] },
-  },
-  // 10 Prägeanlage: the roller presses, the base lamp glows, a golden glint on the new relief
-  {
-    part: { key: 'maschinen/teile/praegewalze', at: [0.5, 0.41], width: 0.52, motion: 'press' },
-    lamp: [0.5, 0.86],
-    batch: 'effekte/galerie_glanz',
-    batchAt: [0.5, 0.62],
-    tierAt: { gauge: [0.12, 0.52], plaque: [0.5, 0.12], pilot: [0.88, 0.52] },
-  },
-];
-
 /**
  * A painted machine sprite brought to life: vibration while running, glowing
  * lamps, steam, chocolate drips and an effect burst for every finished batch.
@@ -268,10 +220,11 @@ export class MachineView extends Container {
     maxH: number,
     private fx: Fx,
     private worldPos: () => { x: number; y: number },
+    private art: WerkArt,
   ) {
     super();
-    this.fxCfg = MACHINE_FX[floor];
-    this.body = sprite(FLOOR_ART[floor].machine);
+    this.fxCfg = art.machineFx[floor];
+    this.body = sprite(art.floors[floor].machine);
     this.baseScale = fit(this.body, maxW, maxH);
     this.w = this.body.width;
     this.h = this.body.height;
@@ -314,7 +267,7 @@ export class MachineView extends Container {
       this.upgrades.addChild(g, n);
     }
     if (tier >= 3) {
-      const seal = this.floor === 7;
+      const seal = this.art.id === 'manufaktur' && this.floor === 7;
       const pl = sprite(seal ? 'maschinen/upgrades/kronensiegel' : 'maschinen/upgrades/kronenplakette', 0.5, 0.5);
       pl.width = seal ? 28 : 32;
       pl.scale.y = pl.scale.x;
@@ -513,9 +466,10 @@ export class FloorView extends Container {
     readonly index: number,
     h: StationHandlers,
     private fx: Fx,
+    private werk: WerkArt,
   ) {
     super();
-    const art = FLOOR_ART[index];
+    const art = werk.floors[index];
     this.productTex = tex(art.product);
     this.productTex2 = art.product2 ? tex(art.product2) : null;
     this.addChild(roomBackground(art.bg, art.floorLine, STAND, L.floorH), pillar(L.floorH));
@@ -556,7 +510,7 @@ export class FloorView extends Container {
     this.addChild(propShadow, prop, this.stack);
 
     // machine
-    this.machine = new MachineView(index, 122, 100, fx, () => ({ x: this.x + MACHINE_X, y: this.y + STAND + 2 }));
+    this.machine = new MachineView(index, 122, 100, fx, () => ({ x: this.x + MACHINE_X, y: this.y + STAND + 2 }), werk);
     this.machine.position.set(MACHINE_X, STAND + 2);
     this.addChild(this.machine);
 
@@ -574,7 +528,7 @@ export class FloorView extends Container {
     if (front.length) this.addChild(...front);
 
     // labels
-    const name = hangingPlate(`${index + 1} · ${FLOOR_SHORT[index]}`);
+    const name = hangingPlate(`${index + 1} · ${werk.short[index]}`);
     name.position.set(L.interiorW - (name as Container & { w: number }).w - 8, 16);
     this.addChild(name);
     this.bufferText = liveLabel({ fontSize: 11.5, stroke: { color: P.espresso, width: 3.5 } });
@@ -603,7 +557,7 @@ export class FloorView extends Container {
     const carriers = n >= 2 ? n - 1 : 1;
     while (this.walkers.length < carriers) {
       const k = this.walkers.length;
-      const w = new Walker(k % 2 === 0 ? 'arbeiter' : 'arbeiterin', 47);
+      const w = new Walker(this.werk.walkers[k % 2], 47);
       w.position.set(this.homeX(k), STAND + 3 + (k % 2) * 1.5);
       this.walkers.push(w);
       this.workerLayer.addChild(w);
@@ -719,7 +673,10 @@ export class ConstructionView extends Container {
   private action!: Text;
   floor = -1;
 
-  constructor(onTap: () => void) {
+  constructor(
+    onTap: () => void,
+    private werk: WerkArt,
+  ) {
     super();
     // the empty, not yet furnished hall behind the scaffold (painted "Werkstatt" backdrop, dimmed)
     const hall = roomBackground('hintergruende/werkstatt_alternativ', 510, STAND, L.floorH);
@@ -767,7 +724,7 @@ export class ConstructionView extends Container {
   /** crownsNeed > 0: the floor also waits for that many owned crowns. */
   sync(floor: number, costLabel: string, affordable: boolean, crownsNeed = 0) {
     this.floor = floor;
-    this.nameText.text = `${floor + 1} · ${FLOOR_SHORT[floor]}`;
+    this.nameText.text = `${floor + 1} · ${this.werk.short[floor]}`;
     this.cost.value = costLabel;
     const act = crownsNeed > 0 ? `Ab ${crownsNeed} Kronen` : 'Bauen';
     if (this.action.text !== act) this.action.text = act;
@@ -795,26 +752,32 @@ export class RoofView extends Container {
   private roof: Sprite;
   private snowy = false;
 
-  constructor(private fx: Fx) {
+  constructor(
+    private fx: Fx,
+    private werk: WerkArt,
+  ) {
     super();
-    const roof = sprite('gebaeude/fabrikdach');
+    const roof = sprite(werk.roof.key);
     this.roof = roof;
-    const w = L.towerW + 52;
-    roof.width = w;
-    roof.scale.y = roof.scale.x;
+    if (werk.roof.height > 0) {
+      roof.height = werk.roof.height;
+      roof.scale.x = roof.scale.y;
+    } else {
+      roof.width = L.towerW + 52;
+      roof.scale.y = roof.scale.x;
+    }
+    const w = roof.width;
     roof.position.set(L.towerW / 2, L.roofH + 6);
     const top = L.roofH + 6 - roof.height;
-    this.chimneys = [
-      [L.towerW / 2 - w / 2 + 0.27 * w, top + 2],
-      [L.towerW / 2 - w / 2 + 0.69 * w, top + 2],
-    ];
-    const title = label('COCOA CROWN', { fontFamily: DISPLAY, fontSize: 30, fontWeight: '900', fill: P.brassLight, stroke: { color: P.espresso, width: 6, join: 'round' }, letterSpacing: 1.5, dropShadow: { color: 0x000000, alpha: 0.35, distance: 3, blur: 2, angle: Math.PI / 2 } });
+    this.chimneys = werk.roof.chimneys.map((c) => [L.towerW / 2 - w / 2 + c * w, top + 2] as V2);
+    const title = label(werk.roof.title, { fontFamily: DISPLAY, fontSize: 30, fontWeight: '900', fill: P.brassLight, stroke: { color: P.espresso, width: 6, join: 'round' }, letterSpacing: 1.5, dropShadow: { color: 0x000000, alpha: 0.35, distance: 3, blur: 2, angle: Math.PI / 2 } });
     title.anchor.set(0.5);
     title.position.set(L.towerW / 2, top - 30);
     const crownIcon = sprite('oberflaeche/krone', 0.5, 1);
     fit(crownIcon, 34, 28);
     crownIcon.position.set(L.towerW / 2, top - 46);
-    const sub = label('Schokoladen-Manufaktur', { fontFamily: DISPLAY, fontSize: 11.5, fontWeight: '700', fill: P.ivory, stroke: { color: P.espresso, width: 3.5 } });
+    crownIcon.visible = werk.roof.crown;
+    const sub = label(werk.roof.sub, { fontFamily: DISPLAY, fontSize: 11.5, fontWeight: '700', fill: P.ivory, stroke: { color: P.espresso, width: 3.5 } });
     sub.anchor.set(0.5);
     sub.position.set(L.towerW / 2, top + 4);
     this.sub = sub;
@@ -834,7 +797,8 @@ export class RoofView extends Container {
 
   /** Names the city on the roof and hangs its crest beside the lettering. */
   setCity(city: { name: string; crest: string }, count: number) {
-    this.sub.text = count === 0 ? 'Schokoladen-Manufaktur' : `Filiale ${city.name}`;
+    if (!this.werk.roof.crown) return;
+    this.sub.text = count === 0 ? this.werk.roof.sub : `Filiale ${city.name}`;
     for (const c of this.crests) {
       c.texture = tex(city.crest);
       fit(c, 27, 31);
@@ -844,8 +808,8 @@ export class RoofView extends Container {
 
   /** Winter: the painted roof with snow (same outline, a little taller). */
   setSnow(on: boolean) {
-    if (on === this.snowy) return;
-    const t = tex(on ? 'winter/deko/fabrikdach_schnee' : 'gebaeude/fabrikdach');
+    if (on === this.snowy || !this.werk.roof.snow) return;
+    const t = tex(on ? this.werk.roof.snow : this.werk.roof.key);
     if (t === Texture.EMPTY) return;
     this.snowy = on;
     const w = L.towerW + 52;
@@ -888,9 +852,13 @@ export class GroundView extends Container {
   private garland: Sprite;
   private t = 0;
 
-  constructor(h: { tapShip: (x: number, y: number) => void; openShip: () => void; slotShip: () => void; openLift: () => void; slotLift: () => void; tapLift: (x: number, y: number) => void }) {
+  constructor(
+    h: { tapShip: (x: number, y: number) => void; openShip: () => void; slotShip: () => void; openLift: () => void; slotLift: () => void; tapLift: (x: number, y: number) => void },
+    private werk: WerkArt,
+  ) {
     super();
-    this.addChild(roomBackground('hintergruende/etage_versand', 446, G_STAND, L.groundH), pillar(L.groundH));
+    const g = werk.ground;
+    this.addChild(roomBackground(g.bg, g.floorLine, G_STAND, L.groundH), pillar(L.groundH));
 
     const shipZone = new Container();
     shipZone.hitArea = new Rectangle(0, 20, 236, L.groundH - 20);
@@ -919,13 +887,14 @@ export class GroundView extends Container {
     const lampL = sprite('requisiten/wandleuchte', 0.5, 0);
     fit(lampL, 22, 24);
     lampL.position.set(150, 52);
-    this.addChild(clock, hoist, lampL, this.crates);
+    if (g.props) this.addChild(clock, hoist, lampL);
+    this.addChild(this.crates);
 
-    this.driver = new Figure('figuren/fahrer', 45, false);
+    this.driver = new Figure(g.driver, 45, false);
     this.driver.position.set(104, G_STAND + 2);
     this.addChild(this.driver);
 
-    this.parcel = sprite('produkte/lieferpaket');
+    this.parcel = sprite(g.parcel);
     fit(this.parcel, 18, 16);
     this.parcel.visible = false;
     this.addChild(this.parcel);
@@ -936,7 +905,7 @@ export class GroundView extends Container {
     this.garland.visible = false;
     this.addChild(this.garland);
 
-    const name = hangingPlate('Versandlager');
+    const name = hangingPlate(g.name);
     name.position.set(178 - (name as Container & { w: number }).w / 2, 14);
     this.addChild(name);
     this.depotText = liveLabel({ fontSize: 11.5, stroke: { color: P.espresso, width: 3.5 } });
@@ -954,10 +923,10 @@ export class GroundView extends Container {
     this.liftSlot.position.set(286, 66);
     this.liftBadge = new LevelBadge(h.openLift);
     this.liftBadge.position.set(250, G_STAND - 44);
-    const shipCap = label('VERSAND', { fontSize: 9, letterSpacing: 1, fill: P.brassLight, stroke: { color: P.espresso, width: 3 } });
+    const shipCap = label(g.shipCap, { fontSize: 9, letterSpacing: 1, fill: P.brassLight, stroke: { color: P.espresso, width: 3 } });
     shipCap.anchor.set(0.5);
     shipCap.position.set(38, 33);
-    const liftCap = label('AUFZUG', { fontSize: 9, letterSpacing: 1, fill: P.brassLight, stroke: { color: P.espresso, width: 3 } });
+    const liftCap = label(g.liftCap, { fontSize: 9, letterSpacing: 1, fill: P.brassLight, stroke: { color: P.espresso, width: 3 } });
     liftCap.anchor.set(0.5);
     liftCap.position.set(286, 33);
     this.addChild(shipCap, liftCap, this.shipSlot, this.shipBadge, this.liftSlot, this.liftBadge, this.fullTag);
@@ -979,7 +948,7 @@ export class GroundView extends Container {
     this.crates.removeChildren();
     const xs = [176, 214, 156, 196];
     for (let i = 0; i < n; i++) {
-      const c = sprite('logistik/versandkisten');
+      const c = sprite(this.werk.ground.crates);
       fit(c, 40, 46);
       c.position.set(xs[i], G_STAND + (i >= 2 ? 3 : 0));
       this.crates.addChildAt(c, i >= 2 ? this.crates.children.length : 0);
@@ -1026,17 +995,20 @@ export class LiftView extends Container {
   private tag = new Tag('ENGPASS');
   private carH: number;
 
-  constructor(onTap: (x: number, y: number) => void) {
+  constructor(
+    onTap: (x: number, y: number) => void,
+    private werk: WerkArt,
+  ) {
     super();
-    const body = sprite('logistik/lastenaufzug');
-    fit(body, 58, 86);
+    const body = sprite(werk.lift.cabin);
+    fit(body, werk.lift.cabinW, werk.lift.cabinH);
     this.carH = body.height;
     this.car.addChild(body, this.cargo);
     this.tag.position.set(0, -this.carH - 14);
     this.car.addChild(this.tag);
     this.car.position.set(L.shaftX + L.shaftW / 2, 0);
     this.frame.mask = this.frameMask;
-    this.winch = sprite('logistik/winde');
+    this.winch = sprite(werk.lift.winch);
     fit(this.winch, 64, 70);
     this.addChild(this.back, this.counter, this.cable, this.car, this.frame, this.frameMask, this.winch);
     this.back.eventMode = 'static';
@@ -1060,12 +1032,12 @@ export class LiftView extends Container {
     this.back.hitArea = new Rectangle(x, top, w, bottom - top);
     // painted shaft frame, tiled
     this.frame.removeChildren();
-    const sample = sprite('gebaeude/aufzugsschacht', 0.5, 0);
+    const sample = sprite(this.werk.lift.shaft, 0.5, 0);
     const tw = w + 6;
     const k = tw / sample.texture.width;
     const th = sample.texture.height * k;
     for (let y = top - 4; y < bottom; y += th - 2) {
-      const s = sprite('gebaeude/aufzugsschacht', 0.5, 0);
+      const s = sprite(this.werk.lift.shaft, 0.5, 0);
       s.scale.set(k);
       s.position.set(x + w / 2, y);
       this.frame.addChild(s);
@@ -1087,7 +1059,7 @@ export class LiftView extends Container {
         [14, -18],
       ];
       for (let i = 0; i < n; i++) {
-        const p = sprite('produkte/lieferpaket');
+        const p = sprite(this.werk.lift.cargo);
         fit(p, 18, 15);
         p.position.set(spots[i][0], spots[i][1]);
         this.cargo.addChild(p);
@@ -1118,11 +1090,12 @@ export class Van extends Container {
   private t = Math.random() * 10;
   private k: number;
   facingLeft = true;
-  constructor() {
+  constructor(werk: WerkArt) {
     super();
-    this.body = sprite('logistik/lieferwagen');
-    this.k = fit(this.body, 86, 52);
-    this.addChild(shadow(80, 0.55), this.body);
+    const v = werk.vehicle;
+    this.body = sprite(v.key);
+    this.k = fit(this.body, v.w, v.h);
+    this.addChild(shadow(v.shadow, 0.55), this.body);
   }
   update(dt: number, speed: number) {
     this.t += dt;
